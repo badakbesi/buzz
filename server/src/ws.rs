@@ -1,6 +1,6 @@
-//! WebSocket `/ws` (protokol v0.1 bagian 1-2). Q202b: `ping`, `daftar`, `masuk`, `tamu`, `lanjut`, `keluar`, `saya`;
-//! detak 20 detik, putus bila diam 60 detik; batas laju 10 pesan/detik (ledakan 30). Op lain dijawab `tidak_dikenal`
-//! sampai Q202c.
+//! WebSocket `/ws` (protokol v0.1). Q202b: `ping`, `daftar`, `masuk`, `tamu`, `lanjut`, `keluar`, `saya`; detak 20 detik,
+//! putus bila diam 60 detik; batas laju 10 pesan/detik (ledakan 30). Q202c1: kehadiran terdaftar per sambungan, keadaan awal
+//! di jawaban `masuk`/`lanjut`/`daftar`, op kontak/profil (modul `kontak`). Op lain dijawab `tidak_dikenal` sampai Q202c2.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -15,8 +15,10 @@ use tokio::sync::mpsc;
 use crate::Aplikasi;
 use crate::akun;
 use crate::db::{AkunBaru, Profil};
+use crate::hadir::STATUS;
+use crate::kontak;
 
-type Peta = serde_json::Map<String, Value>;
+pub type Peta = serde_json::Map<String, Value>;
 
 const MAKS_PESAN: usize = 64 * 1024;
 const DETAK: Duration = Duration::from_secs(20);
@@ -28,10 +30,12 @@ const UMUR_SESI: i64 = 24 * 3600;
 const PELANGGARAN_MAKS: u32 = 100;
 
 pub async fn sambung(State(app): State<Arc<Aplikasi>>, ws: WebSocketUpgrade) -> Response {
-    ws.max_message_size(MAKS_PESAN).max_frame_size(MAKS_PESAN).on_upgrade(move |socket| layani(app, socket))
+    ws.max_message_size(MAKS_PESAN)
+        .max_frame_size(MAKS_PESAN)
+        .on_upgrade(move |socket| layani(app, socket))
 }
 
-enum Siapa {
+pub enum Siapa {
     Belum,
     Akun { profil: Profil, sidik: String },
     Tamu { profil: Profil, token: String },
@@ -49,12 +53,17 @@ impl Ember {
     const KAPASITAS: f64 = 30.0;
 
     fn baru() -> Self {
-        Self { isi: Self::KAPASITAS, terakhir: Instant::now(), pelanggaran: 0 }
+        Self {
+            isi: Self::KAPASITAS,
+            terakhir: Instant::now(),
+            pelanggaran: 0,
+        }
     }
 
     fn ambil(&mut self) -> bool {
         let kini = Instant::now();
-        self.isi = (self.isi + kini.duration_since(self.terakhir).as_secs_f64() * Self::LAJU).min(Self::KAPASITAS);
+        self.isi = (self.isi + kini.duration_since(self.terakhir).as_secs_f64() * Self::LAJU)
+            .min(Self::KAPASITAS);
         self.terakhir = kini;
         if self.isi >= 1.0 {
             self.isi -= 1.0;
@@ -66,22 +75,24 @@ impl Ember {
     }
 }
 
-struct Sambungan {
-    app: Arc<Aplikasi>,
-    keluar: mpsc::UnboundedSender<Message>,
-    siapa: Siapa,
+pub struct Sambungan {
+    pub app: Arc<Aplikasi>,
+    pub keluar: mpsc::UnboundedSender<Message>,
+    pub siapa: Siapa,
+    /// Nomor sambungan di daftar kehadiran.
+    pub nomor: u64,
     ember: Ember,
 }
 
-fn teks<'a>(m: &'a Peta, k: &str) -> &'a str {
+pub fn teks<'a>(m: &'a Peta, k: &str) -> &'a str {
     m.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
-fn teks_bool(m: &Peta, k: &str, bawaan: bool) -> bool {
+pub fn teks_bool(m: &Peta, k: &str, bawaan: bool) -> bool {
     m.get(k).and_then(Value::as_bool).unwrap_or(bawaan)
 }
 
-fn potong(s: &str, n: usize) -> String {
+pub fn potong(s: &str, n: usize) -> String {
     s.trim().chars().take(n).collect()
 }
 
@@ -97,7 +108,14 @@ async fn layani(app: Arc<Aplikasi>, socket: WebSocket) {
         let _ = kirim.close().await;
     });
     app.online_tambah(1);
-    let mut s = Sambungan { app: app.clone(), keluar: tx, siapa: Siapa::Belum, ember: Ember::baru() };
+    let nomor = app.hadir.nomor_baru();
+    let mut s = Sambungan {
+        app: app.clone(),
+        keluar: tx,
+        siapa: Siapa::Belum,
+        nomor,
+        ember: Ember::baru(),
+    };
     let mut detak = tokio::time::interval(DETAK);
     detak.tick().await;
     let mut terakhir = Instant::now();
@@ -132,11 +150,11 @@ async fn layani(app: Arc<Aplikasi>, socket: WebSocket) {
 }
 
 impl Sambungan {
-    fn kirim(&self, v: &Value) {
+    pub fn kirim(&self, v: &Value) {
         let _ = self.keluar.send(Message::Text(v.to_string().into()));
     }
 
-    fn jawab(&self, re: &Value, mut data: Value) {
+    pub fn jawab(&self, re: &Value, mut data: Value) {
         if let Value::Object(m) = &mut data {
             m.insert("re".into(), re.clone());
             m.insert("ok".into(), Value::Bool(true));
@@ -144,20 +162,25 @@ impl Sambungan {
         self.kirim(&data);
     }
 
-    fn galat(&self, re: Value, kode: &str, pesan: &str) {
+    pub fn galat(&self, re: Value, kode: &str, pesan: &str) {
         self.kirim(&json!({ "re": re, "ok": false, "galat": kode, "pesan": pesan }));
     }
 
-    fn sistem(&self, re: &Value, e: &dyn std::fmt::Display) {
+    pub fn sistem(&self, re: &Value, e: &dyn std::fmt::Display) {
         tracing::warn!(%e, "galat server");
         self.galat(re.clone(), "sistem", "galat server; coba lagi");
     }
 
-    fn profil(&self) -> Option<Profil> {
+    pub fn profil(&self) -> Option<Profil> {
         match &self.siapa {
             Siapa::Akun { profil, .. } | Siapa::Tamu { profil, .. } => Some(profil.clone()),
             Siapa::Belum => None,
         }
+    }
+
+    /// Id pengguna sambungan ini (akun positif, tamu negatif).
+    pub fn id(&self) -> Option<i64> {
+        self.profil().map(|p| p.id)
     }
 
     /// Satu pesan teks dari klien. `false` = tutup sambungan.
@@ -171,6 +194,9 @@ impl Sambungan {
             self.galat(re, "terlalu_cepat", "terlalu banyak pesan; tunggu sebentar");
             return self.ember.pelanggaran < PELANGGARAN_MAKS;
         }
+        if let Some(id) = self.id() {
+            self.app.hadir.aktif(id);
+        }
         let op = teks(&m, "op").to_string();
         match op.as_str() {
             "ping" => self.jawab(&re, json!({ "waktu": akun::sekarang_ms() })),
@@ -183,6 +209,23 @@ impl Sambungan {
                 Some(p) => self.jawab(&re, json!({ "profil": p })),
                 None => self.galat(re, "belum_masuk", "masuk dulu"),
             },
+            "keadaan" => self.op_keadaan(&re),
+            "status" => self.op_status(&re, &m),
+            "profil_ubah" => self.op_profil_ubah(&re, &m),
+            "sandi_ubah" => self.op_sandi_ubah(&re, &m).await,
+            "teman_minta" => self.op_teman_minta(&re, &m),
+            "teman_terima" => self.op_teman_terima(&re, &m),
+            "teman_tolak" => self.op_teman_tolak(&re, &m),
+            "teman_batal" => self.op_teman_batal(&re, &m),
+            "teman_hapus" => self.op_teman_hapus(&re, &m),
+            "teman_grup" => self.op_teman_grup(&re, &m),
+            "teman_catatan" => self.op_teman_catatan(&re, &m),
+            "abaikan" => self.op_blokir(&re, &m, "abaikan", true),
+            "abaikan_batal" => self.op_blokir(&re, &m, "abaikan", false),
+            "blokir" => self.op_blokir(&re, &m, "blokir", true),
+            "blokir_batal" => self.op_blokir(&re, &m, "blokir", false),
+            "cari" => self.op_cari(&re, &m),
+            "whois" => self.op_whois(&re, &m),
             "" => self.galat(re, "tidak_sah", "op wajib diisi"),
             _ => self.galat(re, "tidak_dikenal", "op belum ada di server v0.1"),
         }
@@ -198,16 +241,68 @@ impl Sambungan {
         }
     }
 
+    /// Daftarkan sambungan ini di daftar kehadiran; kabari kontak bila sebelumnya offline.
+    fn daftarkan(&self, id: i64, status: &str) {
+        if self
+            .app
+            .hadir
+            .masuk(id, self.nomor, self.keluar.clone(), status)
+            && id > 0
+        {
+            kontak::siarkan_hadir(&self.app, id);
+        }
+    }
+
+    /// Lepas dari daftar kehadiran. Bila sambungan terakhir: kabari kontak (segera, atau sesudah tenggang).
+    fn lepas(&self, segera: bool) {
+        let Some(id) = self.id() else { return };
+        if !self.app.hadir.keluar(id, self.nomor) || id < 0 {
+            return;
+        }
+        if segera || self.app.tenggang.is_zero() {
+            kontak::siarkan_hadir(&self.app, id);
+        } else {
+            let app = self.app.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(app.tenggang).await;
+                if !app.hadir.tersambung(id) {
+                    kontak::siarkan_hadir(&app, id);
+                }
+            });
+        }
+    }
+
     fn mulai_sesi(&mut self, re: &Value, profil: Profil, ingat: bool) {
         let token = akun::token_baru();
         let sidik = akun::sidik_token(&token);
         let umur = if ingat { UMUR_SESI_INGAT } else { UMUR_SESI };
-        if let Err(e) = self.app.db.sesi_baru(&sidik, profil.id, akun::sekarang(), umur) {
+        if let Err(e) = self
+            .app
+            .db
+            .sesi_baru(&sidik, profil.id, akun::sekarang(), umur)
+        {
             return self.sistem(re, &e);
         }
         tracing::info!(handle = %profil.handle, "masuk");
-        self.jawab(re, json!({ "token": token, "profil": profil, "umur_sesi": umur }));
-        self.siapa = Siapa::Akun { profil, sidik };
+        let id = profil.id;
+        let status = if STATUS.contains(&profil.status.as_str()) {
+            profil.status.clone()
+        } else {
+            "online".into()
+        };
+        self.siapa = Siapa::Akun {
+            profil: profil.clone(),
+            sidik,
+        };
+        self.daftarkan(id, &status);
+        let keadaan = kontak::keadaan(&self.app, id).unwrap_or_else(|e| {
+            tracing::warn!(%e, "keadaan awal gagal dibaca");
+            Value::Null
+        });
+        self.jawab(
+            re,
+            json!({ "token": token, "profil": profil, "umur_sesi": umur, "keadaan": keadaan }),
+        );
     }
 
     async fn daftar(&mut self, re: &Value, m: &Peta) {
@@ -233,7 +328,9 @@ impl Sambungan {
         let app = self.app.clone();
         let hasil = tokio::task::spawn_blocking(move || -> Result<Option<Profil>, String> {
             let h = akun::hash_sandi(&sandi)?;
-            app.db.daftar(&baru, &h, akun::sekarang()).map_err(|e| e.to_string())
+            app.db
+                .daftar(&baru, &h, akun::sekarang())
+                .map_err(|e| e.to_string())
         })
         .await;
         match hasil {
@@ -269,7 +366,9 @@ impl Sambungan {
         .await;
         let id = match hasil {
             Ok(Ok(Some(id))) => id,
-            Ok(Ok(None)) => return self.galat(re.clone(), "sandi_salah", "handle atau kata sandi salah"),
+            Ok(Ok(None)) => {
+                return self.galat(re.clone(), "sandi_salah", "handle atau kata sandi salah");
+            }
             Ok(Err(e)) => return self.sistem(re, &e),
             Err(e) => return self.sistem(re, &e),
         };
@@ -284,10 +383,15 @@ impl Sambungan {
         if !self.harus_belum(re) {
             return;
         }
+        let status = if teks(m, "status") == "invisible" {
+            "invisible"
+        } else {
+            "online"
+        };
         match self.app.tamu_masuk(teks(m, "nick")) {
-            Ok((token, nick)) => {
+            Ok((token, nick, id)) => {
                 let profil = Profil {
-                    id: 0,
+                    id,
                     handle: nick,
                     nama: String::new(),
                     kota: String::new(),
@@ -295,11 +399,14 @@ impl Sambungan {
                     warna: potong(teks(m, "warna"), 32),
                     pesan_status: String::new(),
                     admin: false,
+                    status: status.into(),
+                    dibuat: 0,
                     tamu: true,
                 };
                 tracing::info!(nick = %profil.handle, "tamu masuk");
                 self.jawab(re, json!({ "token": token, "profil": profil }));
                 self.siapa = Siapa::Tamu { profil, token };
+                self.daftarkan(id, status);
             }
             Err(e) => self.galat(re.clone(), "tidak_sah", e),
         }
@@ -311,19 +418,39 @@ impl Sambungan {
         }
         let token = teks(m, "token");
         if token.len() != 64 || !token.chars().all(|c| c.is_ascii_hexdigit()) {
-            return self.galat(re.clone(), "tidak_ada", "sesi tidak ada atau sudah berakhir");
+            return self.galat(
+                re.clone(),
+                "tidak_ada",
+                "sesi tidak ada atau sudah berakhir",
+            );
         }
         let sidik = akun::sidik_token(token);
         let id = match self.app.db.sesi_akun(&sidik, akun::sekarang()) {
             Ok(Some(id)) => id,
-            Ok(None) => return self.galat(re.clone(), "tidak_ada", "sesi tidak ada atau sudah berakhir"),
+            Ok(None) => {
+                return self.galat(
+                    re.clone(),
+                    "tidak_ada",
+                    "sesi tidak ada atau sudah berakhir",
+                );
+            }
             Err(e) => return self.sistem(re, &e),
         };
         match self.app.db.profil(id) {
             Ok(Some(profil)) => {
                 tracing::info!(handle = %profil.handle, "lanjut sesi");
-                self.jawab(re, json!({ "profil": profil }));
-                self.siapa = Siapa::Akun { profil, sidik };
+                let status = if STATUS.contains(&profil.status.as_str()) {
+                    profil.status.clone()
+                } else {
+                    "online".into()
+                };
+                self.siapa = Siapa::Akun {
+                    profil: profil.clone(),
+                    sidik,
+                };
+                self.daftarkan(id, &status);
+                let keadaan = kontak::keadaan(&self.app, id).unwrap_or(Value::Null);
+                self.jawab(re, json!({ "profil": profil, "keadaan": keadaan }));
             }
             Ok(None) => self.galat(re.clone(), "tidak_ada", "akun tidak ada"),
             Err(e) => self.sistem(re, &e),
@@ -331,6 +458,7 @@ impl Sambungan {
     }
 
     fn keluar_sesi(&mut self, re: &Value) {
+        self.lepas(true);
         match std::mem::replace(&mut self.siapa, Siapa::Belum) {
             Siapa::Akun { profil, sidik } => {
                 if let Err(e) = self.app.db.sesi_hapus(&sidik) {
@@ -348,8 +476,10 @@ impl Sambungan {
         }
     }
 
-    /// Sambungan berakhir: tamu dilepas (nick bisa dipakai lagi). Sesi akun tetap berlaku untuk `lanjut`.
+    /// Sambungan berakhir: lepas dari kehadiran (kontak dikabari sesudah tenggang), tamu dilepas (nick bisa dipakai
+    /// lagi). Sesi akun tetap berlaku untuk `lanjut`.
     fn selesai(&mut self) {
+        self.lepas(false);
         if let Siapa::Tamu { token, .. } = &self.siapa {
             self.app.tamu_keluar(token);
         }

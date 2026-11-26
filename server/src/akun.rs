@@ -15,7 +15,10 @@ pub fn handle_sah(mentah: &str) -> Result<String, &'static str> {
     if !(2..=24).contains(&n) {
         return Err("handle harus 2-24 karakter");
     }
-    if !h.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+    if !h
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
         return Err("handle hanya boleh huruf, angka, _ dan -");
     }
     Ok(h.to_string())
@@ -55,11 +58,18 @@ pub fn sidik_token(token: &str) -> String {
 /// Hash Argon2id (parameter bawaan crate argon2 0.5) dengan salt acak 16 byte, format PHC.
 pub fn hash_sandi(sandi: &str) -> Result<String, String> {
     let salt = SaltString::encode_b64(&acak::<16>()).map_err(|e| e.to_string())?;
-    Argon2::default().hash_password(sandi.as_bytes(), &salt).map(|h| h.to_string()).map_err(|e| e.to_string())
+    Argon2::default()
+        .hash_password(sandi.as_bytes(), &salt)
+        .map(|h| h.to_string())
+        .map_err(|e| e.to_string())
 }
 
 pub fn cocok_sandi(sandi: &str, tersimpan: &str) -> bool {
-    PasswordHash::new(tersimpan).is_ok_and(|h| Argon2::default().verify_password(sandi.as_bytes(), &h).is_ok())
+    PasswordHash::new(tersimpan).is_ok_and(|h| {
+        Argon2::default()
+            .verify_password(sandi.as_bytes(), &h)
+            .is_ok()
+    })
 }
 
 /// Nick tamu dari `mentah` (aturan sama dengan handle); bila `terpakai`, diberi akhiran `_2`, `_3`, ... (tetap <= 24).
@@ -122,7 +132,11 @@ mod tests {
         assert!(cocok_sandi("sandi-panjang-sekali", &h));
         assert!(!cocok_sandi("sandi-lain-sekali", &h));
         assert!(!cocok_sandi("apa saja", "bukan-hash"));
-        assert_ne!(h, hash_sandi("sandi-panjang-sekali").unwrap(), "salt harus acak");
+        assert_ne!(
+            h,
+            hash_sandi("sandi-panjang-sekali").unwrap(),
+            "salt harus acak"
+        );
     }
 
     #[test]
@@ -131,14 +145,20 @@ mod tests {
         assert_eq!(a.len(), 64);
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, token_baru());
-        assert_eq!(sidik_token("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            sidik_token("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
     }
 
     #[test]
     fn nick_tamu_diberi_akhiran() {
         assert_eq!(nick_tamu("Tamu", |_| false).unwrap(), "Tamu");
         assert_eq!(nick_tamu("Ratu", |n| n == "Ratu").unwrap(), "Ratu_2");
-        assert_eq!(nick_tamu("Ratu", |n| n == "Ratu" || n == "Ratu_2").unwrap(), "Ratu_3");
+        assert_eq!(
+            nick_tamu("Ratu", |n| n == "Ratu" || n == "Ratu_2").unwrap(),
+            "Ratu_3"
+        );
         let panjang = "x".repeat(24);
         let n = nick_tamu(&panjang, |n| n == panjang).unwrap();
         assert_eq!(n.len(), 24);

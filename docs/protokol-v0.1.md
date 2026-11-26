@@ -54,6 +54,19 @@ tema, tampilan bubble/IRC). Riwayat pesan tidak ikut; diambil per tab dengan `ri
 | `blokir` / `blokir_batal` | tidak bisa mengirim pesan pribadi, buzz, panggilan, berkas, atau permintaan; tidak melihat kehadiran |
 | `cari` (`kata`) | handle/nama/kota/minat, paling banyak 20 |
 
+### Pelaksanaan server (Q202c1)
+- Jawaban `daftar`, `masuk`, `lanjut` memuat `keadaan` = `{kontak, permintaan_masuk, permintaan_keluar, blokir, abaikan, grup}`; op `keadaan`
+  mengambilnya lagi. Setiap kontak: `handle, nama, kota, minat, warna, pesan_status, status, idle_menit, bergabung, tamu, grup, catatan`.
+  Profil sendiri memuat `status` (pilihan terakhir, disimpan) dan `dibuat`.
+- `status` (`status`, `pesan_status` opsional): tamu hanya `online`/`invisible`. Peristiwa `hadir` (`user, status, pesan_status,
+  idle_menit`) ke semua yang menyimpan orang itu sebagai kontak; bila orang itu memblokir penerima: `offline` dan `pesan_status` kosong.
+  Sambungan terakhir putus: `offline` diumumkan sesudah tenggang (bawaan 30 detik, opsi server `--tenggang`); `keluar`: segera.
+- Op tambahan: `teman_batal` (`handle`, batalkan permintaan sendiri; peristiwa `permintaan_batal` ke tujuan), `whois` (`handle`), `cari`
+  (`kata` ≥ 2 karakter; hasil memuat `teman`). Meminta orang yang sudah meminta kita = langsung berteman (`teman: true`).
+- Peristiwa: `teman_permintaan` (`dari`), `permintaan_terkirim` (`ke`, ke sesi lain sendiri), `teman_baru` (`kontak`), `teman_dihapus`
+  (`user`), `permintaan_batal` (`dari`), `profil` (`user` + kolom profil), `sesi_dicabut` (sesudah `sandi_ubah`, ke sesi lain sendiri).
+- Galat tambahan: `diblokir` (tujuan memblokir pengirim), `dilarang` untuk tamu pada op kontak.
+
 ## 6. Ruang publik
 - Ruang: `id`, `nama` (`#Nama-Ruang`), `topik`, `motd`, `kategori` (`Kota & Daerah`, `Minat & Hobi`, `Teknologi & Kode`, `Ngobrol
   Santai`), `maks` (bawaan 50), `kunci` (sandi ruang, Argon2id), `sementara` (hilang saat kosong 10 menit), `pemilik`, `mod`.

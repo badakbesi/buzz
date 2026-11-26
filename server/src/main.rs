@@ -1,10 +1,12 @@
 //! nusachat-server (Q202b, RENCANA_NUSACHAT): satu program yang menyajikan antarmuka web NusaChat (`frontend/dist`) dan
-//! WebSocket `/ws` dengan protokol `docs/protokol-v0.1.md`. Kerangka v0.1: akun, sesi, tamu, detak, batas laju; data di
-//! SQLite (`<data>/nusachat.db`). Lokal dulu (NK3): bawaan hanya `127.0.0.1:28900`.
+//! WebSocket `/ws` dengan protokol `docs/protokol-v0.1.md`. Q202b: akun, sesi, tamu, detak, batas laju. Q202c1: kontak,
+//! kehadiran, blokir/abaikan, profil. Data di SQLite (`<data>/nusachat.db`). Lokal dulu (NK3): bawaan `127.0.0.1:28900`.
 #![forbid(unsafe_code)]
 
 mod akun;
 mod db;
+mod hadir;
+mod kontak;
 mod ws;
 
 use std::collections::HashMap;
@@ -13,6 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use axum::extract::State;
 use axum::routing::get;
@@ -20,20 +23,32 @@ use axum::{Json, Router};
 use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
 
-const USAGE: &str =
-    "pemakaian: nusachat-server [--bind 127.0.0.1] [--port 28900] [--data data] [--web frontend/dist]";
+const USAGE: &str = "pemakaian: nusachat-server [--bind 127.0.0.1] [--port 28900] [--data data] [--web frontend/dist] \
+                     [--tenggang 30]\n  --tenggang <detik>  jeda sebelum orang yang terputus dianggap offline (0-3600)";
 
 /// Keadaan bersama semua sambungan.
 pub struct Aplikasi {
     pub db: db::Db,
+    pub hadir: hadir::Hadir,
+    /// Jeda sebelum orang yang sambungannya putus diumumkan offline (protokol bagian 1: 30 detik).
+    pub tenggang: Duration,
     /// Tamu yang sedang tersambung: token sesi -> nick. Hanya di memori; hilang saat tamu keluar atau server berhenti.
     tamu: Mutex<HashMap<String, String>>,
+    /// Nomor tamu berikutnya (negatif, agar tidak bentrok dengan id akun).
+    tamu_nomor: AtomicI64,
     online: AtomicI64,
 }
 
 impl Aplikasi {
-    fn baru(db: db::Db) -> Self {
-        Self { db, tamu: Mutex::new(HashMap::new()), online: AtomicI64::new(0) }
+    fn baru(db: db::Db, tenggang: Duration) -> Self {
+        Self {
+            db,
+            hadir: hadir::Hadir::default(),
+            tenggang,
+            tamu: Mutex::new(HashMap::new()),
+            tamu_nomor: AtomicI64::new(-1),
+            online: AtomicI64::new(0),
+        }
     }
 
     pub fn online_tambah(&self, n: i64) {
@@ -48,15 +63,16 @@ impl Aplikasi {
         self.tamu.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Tamu baru: (token, nick). Nick yang bentrok dengan handle terdaftar atau tamu lain diberi akhiran `_2`, `_3`, ...
-    pub fn tamu_masuk(&self, mentah: &str) -> Result<(String, String), &'static str> {
+    /// Tamu baru: (token, nick, id negatif). Nick yang bentrok dengan handle terdaftar atau tamu lain diberi akhiran `_2`, ...
+    pub fn tamu_masuk(&self, mentah: &str) -> Result<(String, String, i64), &'static str> {
         let mut daftar = self.tamu_kunci();
         let nick = akun::nick_tamu(mentah, |n| {
-            self.db.handle_ada(n).unwrap_or(true) || daftar.values().any(|x| x.eq_ignore_ascii_case(n))
+            self.db.handle_ada(n).unwrap_or(true)
+                || daftar.values().any(|x| x.eq_ignore_ascii_case(n))
         })?;
         let token = akun::token_baru();
         daftar.insert(token.clone(), nick.clone());
-        Ok((token, nick))
+        Ok((token, nick, self.tamu_nomor.fetch_sub(1, Ordering::Relaxed)))
     }
 
     pub fn tamu_keluar(&self, token: &str) {
@@ -69,10 +85,13 @@ struct Opsi {
     port: u16,
     data: PathBuf,
     web: PathBuf,
+    tenggang: u64,
 }
 
 fn nilai(args: &[String], i: usize) -> Result<String, String> {
-    args.get(i + 1).cloned().ok_or_else(|| format!("{} butuh nilai\n{USAGE}", args[i]))
+    args.get(i + 1)
+        .cloned()
+        .ok_or_else(|| format!("{} butuh nilai\n{USAGE}", args[i]))
 }
 
 fn baca_opsi(args: &[String]) -> Result<Opsi, String> {
@@ -81,16 +100,26 @@ fn baca_opsi(args: &[String]) -> Result<Opsi, String> {
         port: 28900,
         data: PathBuf::from("data"),
         web: PathBuf::from("frontend/dist"),
+        tenggang: 30,
     };
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--bind" => o.bind = nilai(args, i)?,
             "--port" => {
-                o.port = nilai(args, i)?.parse().map_err(|_| format!("--port bukan angka 1-65535\n{USAGE}"))?;
+                o.port = nilai(args, i)?
+                    .parse()
+                    .map_err(|_| format!("--port bukan angka 1-65535\n{USAGE}"))?;
             }
             "--data" => o.data = PathBuf::from(nilai(args, i)?),
             "--web" => o.web = PathBuf::from(nilai(args, i)?),
+            "--tenggang" => {
+                o.tenggang = nilai(args, i)?
+                    .parse()
+                    .ok()
+                    .filter(|d| *d <= 3600)
+                    .ok_or_else(|| format!("--tenggang harus 0-3600 detik\n{USAGE}"))?;
+            }
             "-h" | "--help" => return Err(USAGE.to_string()),
             lain => return Err(format!("opsi tidak dikenal: {lain}\n{USAGE}")),
         }
@@ -100,12 +129,12 @@ fn baca_opsi(args: &[String]) -> Result<Opsi, String> {
 }
 
 async fn status(State(app): State<Arc<Aplikasi>>) -> Json<Value> {
-    let akun = app.db.jumlah_akun().unwrap_or(-1);
     Json(json!({
         "nama": "nusachat-server",
         "versi": env!("CARGO_PKG_VERSION"),
         "protokol": "0.1",
-        "akun": akun,
+        "skema": app.db.versi_skema().unwrap_or(-1),
+        "akun": app.db.jumlah_akun().unwrap_or(-1),
         "online": app.online(),
     }))
 }
@@ -116,7 +145,8 @@ async fn berhenti() {
     };
     #[cfg(unix)]
     let term = async {
-        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
             s.recv().await;
         }
     };
@@ -129,13 +159,17 @@ async fn berhenti() {
 }
 
 async fn jalan(opsi: Opsi) -> Result<(), String> {
-    std::fs::create_dir_all(&opsi.data).map_err(|e| format!("folder data {}: {e}", opsi.data.display()))?;
+    std::fs::create_dir_all(&opsi.data)
+        .map_err(|e| format!("folder data {}: {e}", opsi.data.display()))?;
     let db = db::Db::buka(&opsi.data.join("nusachat.db")).map_err(|e| format!("database: {e}"))?;
     let index = opsi.web.join("index.html");
     if !index.is_file() {
-        return Err(format!("{} tidak ada (bangun antarmuka dulu: cd frontend && npm run build)", index.display()));
+        return Err(format!(
+            "{} tidak ada (bangun antarmuka dulu: cd frontend && npm run build)",
+            index.display()
+        ));
     }
-    let app = Arc::new(Aplikasi::baru(db));
+    let app = Arc::new(Aplikasi::baru(db, Duration::from_secs(opsi.tenggang)));
     let statis = ServeDir::new(&opsi.web).fallback(ServeFile::new(&index));
     let router = Router::new()
         .route("/ws", get(ws::sambung))
@@ -144,11 +178,21 @@ async fn jalan(opsi: Opsi) -> Result<(), String> {
         .with_state(app);
     let alamat: SocketAddr = format!("{}:{}", opsi.bind, opsi.port)
         .parse()
-        .map_err(|_| format!("alamat {}:{} tidak sah (IPv4, misalnya 127.0.0.1 atau 0.0.0.0)", opsi.bind, opsi.port))?;
-    let listener = tokio::net::TcpListener::bind(alamat).await.map_err(|e| format!("bind {alamat}: {e}"))?;
+        .map_err(|_| {
+            format!(
+                "alamat {}:{} tidak sah (IPv4, misalnya 127.0.0.1 atau 0.0.0.0)",
+                opsi.bind, opsi.port
+            )
+        })?;
+    let listener = tokio::net::TcpListener::bind(alamat)
+        .await
+        .map_err(|e| format!("bind {alamat}: {e}"))?;
     println!("nusachat: http://{alamat}/");
-    tracing::info!(%alamat, data = %opsi.data.display(), "server berjalan");
-    axum::serve(listener, router).with_graceful_shutdown(berhenti()).await.map_err(|e| e.to_string())?;
+    tracing::info!(%alamat, data = %opsi.data.display(), tenggang = opsi.tenggang, "server berjalan");
+    axum::serve(listener, router)
+        .with_graceful_shutdown(berhenti())
+        .await
+        .map_err(|e| e.to_string())?;
     tracing::info!("server berhenti");
     Ok(())
 }
@@ -163,7 +207,10 @@ async fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    tracing_subscriber::fmt().with_target(false).with_ansi(false).init();
+    tracing_subscriber::fmt()
+        .with_target(false)
+        .with_ansi(false)
+        .init();
     match jalan(opsi).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -184,11 +231,36 @@ mod tests {
     #[test]
     fn opsi_bawaan_dan_diubah() {
         let o = baca_opsi(&[]).unwrap();
-        assert_eq!((o.bind.as_str(), o.port), ("127.0.0.1", 28900));
-        let o = baca_opsi(&a(&["--port", "29000", "--bind", "0.0.0.0", "--data", "d", "--web", "w"])).unwrap();
-        assert_eq!((o.bind.as_str(), o.port, o.data.to_str(), o.web.to_str()), ("0.0.0.0", 29000, Some("d"), Some("w")));
+        assert_eq!(
+            (o.bind.as_str(), o.port, o.tenggang),
+            ("127.0.0.1", 28900, 30)
+        );
+        let o = baca_opsi(&a(&[
+            "--port",
+            "29000",
+            "--bind",
+            "0.0.0.0",
+            "--data",
+            "d",
+            "--web",
+            "w",
+            "--tenggang",
+            "1",
+        ]))
+        .unwrap();
+        assert_eq!(
+            (
+                o.bind.as_str(),
+                o.port,
+                o.data.to_str(),
+                o.web.to_str(),
+                o.tenggang
+            ),
+            ("0.0.0.0", 29000, Some("d"), Some("w"), 1)
+        );
         assert!(baca_opsi(&a(&["--port"])).is_err());
         assert!(baca_opsi(&a(&["--port", "x"])).is_err());
+        assert!(baca_opsi(&a(&["--tenggang", "3601"])).is_err());
         assert!(baca_opsi(&a(&["--entah"])).is_err());
     }
 }
