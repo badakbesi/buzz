@@ -1,5 +1,6 @@
 //! Penyimpanan SQLite NusaChat (protokol bagian 11). Skema bernomor lewat `PRAGMA user_version`:
-//! 1 (Q202b) `akun`, `sesi`; 2 (Q202c1) kolom `akun.status`, tabel `kontak`, `permintaan`, `blokir`.
+//! 1 (Q202b) `akun`, `sesi`; 2 (Q202c1) kolom `akun.status`, tabel `kontak`, `permintaan`, `blokir`;
+//! 3 (Q202c2) `ruang`, `ruang_mod`, `ruang_ban`, `pesan`, `reaksi`, `baca`, `notif` (modul `db_ruang`).
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -8,7 +9,7 @@ use std::time::Duration;
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// Versi skema yang ditulis program ini.
-pub const VERSI_SKEMA: i64 = 2;
+pub const VERSI_SKEMA: i64 = 3;
 
 const SKEMA_1: &str = "
 CREATE TABLE IF NOT EXISTS akun (
@@ -175,10 +176,17 @@ impl Db {
             ))
             .map_err(e)?;
         }
+        if versi < 3 {
+            c.execute_batch(&format!(
+                "BEGIN; {} PRAGMA user_version = 3; COMMIT;",
+                crate::db_ruang::SKEMA_3
+            ))
+            .map_err(e)?;
+        }
         Ok(Self(Mutex::new(c)))
     }
 
-    fn kunci(&self) -> MutexGuard<'_, Connection> {
+    pub(crate) fn kunci(&self) -> MutexGuard<'_, Connection> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -734,7 +742,7 @@ mod tests {
         )
         .unwrap();
         let db = Db::siapkan(c).unwrap();
-        assert_eq!(db.versi_skema().unwrap(), 2);
+        assert_eq!(db.versi_skema().unwrap(), VERSI_SKEMA);
         assert_eq!(db.profil_handle("lama").unwrap().unwrap().status, "online");
     }
 }

@@ -1,6 +1,6 @@
 //! WebSocket `/ws` (protokol v0.1). Q202b: `ping`, `daftar`, `masuk`, `tamu`, `lanjut`, `keluar`, `saya`; detak 20 detik,
 //! putus bila diam 60 detik; batas laju 10 pesan/detik (ledakan 30). Q202c1: kehadiran terdaftar per sambungan, keadaan awal
-//! di jawaban `masuk`/`lanjut`/`daftar`, op kontak/profil (modul `kontak`). Op lain dijawab `tidak_dikenal` sampai Q202c2.
+//! di jawaban `masuk`/`lanjut`/`daftar`, op kontak/profil (modul `kontak`). Q202c2: ruang (modul `ruang`) dan pesan (modul `pesan`).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -41,29 +41,31 @@ pub enum Siapa {
     Tamu { profil: Profil, token: String },
 }
 
-/// Ember token: 10 per detik, kapasitas 30.
-struct Ember {
+/// Ember token: `laju` per detik, paling banyak `kapasitas`.
+pub struct Ember {
     isi: f64,
+    laju: f64,
+    kapasitas: f64,
     terakhir: Instant,
     pelanggaran: u32,
 }
 
 impl Ember {
-    const LAJU: f64 = 10.0;
-    const KAPASITAS: f64 = 30.0;
-
-    fn baru() -> Self {
+    fn baru(laju: f64, kapasitas: f64) -> Self {
         Self {
-            isi: Self::KAPASITAS,
+            isi: kapasitas,
+            laju,
+            kapasitas,
             terakhir: Instant::now(),
             pelanggaran: 0,
         }
     }
 
-    fn ambil(&mut self) -> bool {
+    /// Ambil satu token; `false` bila habis (dicatat sebagai pelanggaran).
+    pub fn ambil(&mut self) -> bool {
         let kini = Instant::now();
-        self.isi = (self.isi + kini.duration_since(self.terakhir).as_secs_f64() * Self::LAJU)
-            .min(Self::KAPASITAS);
+        self.isi = (self.isi + kini.duration_since(self.terakhir).as_secs_f64() * self.laju)
+            .min(self.kapasitas);
         self.terakhir = kini;
         if self.isi >= 1.0 {
             self.isi -= 1.0;
@@ -82,6 +84,8 @@ pub struct Sambungan {
     /// Nomor sambungan di daftar kehadiran.
     pub nomor: u64,
     ember: Ember,
+    /// Batas pesan obrolan dan buzz: 3 per detik, ledakan 10 (protokol bagian 1).
+    pub ember_obrolan: Ember,
 }
 
 pub fn teks<'a>(m: &'a Peta, k: &str) -> &'a str {
@@ -114,7 +118,8 @@ async fn layani(app: Arc<Aplikasi>, socket: WebSocket) {
         keluar: tx,
         siapa: Siapa::Belum,
         nomor,
-        ember: Ember::baru(),
+        ember: Ember::baru(10.0, 30.0),
+        ember_obrolan: Ember::baru(3.0, 10.0),
     };
     let mut detak = tokio::time::interval(DETAK);
     detak.tick().await;
@@ -226,6 +231,25 @@ impl Sambungan {
             "blokir_batal" => self.op_blokir(&re, &m, "blokir", false),
             "cari" => self.op_cari(&re, &m),
             "whois" => self.op_whois(&re, &m),
+            "ruang_daftar" => self.op_ruang_daftar(&re, &m),
+            "ruang_buat" => self.op_ruang_buat(&re, &m).await,
+            "ruang_masuk" => self.op_ruang_masuk(&re, &m).await,
+            "ruang_keluar" => self.op_ruang_keluar(&re, &m),
+            "ruang_ubah" => self.op_ruang_ubah(&re, &m).await,
+            "ruang_mod" => self.op_ruang_mod(&re, &m),
+            "ruang_kick" => self.op_ruang_kick(&re, &m),
+            "ruang_mute" => self.op_ruang_mute(&re, &m),
+            "ruang_ban" => self.op_ruang_ban(&re, &m),
+            "ruang_ban_batal" => self.op_ruang_ban_batal(&re, &m),
+            "kirim" => self.op_kirim(&re, &m),
+            "riwayat" => self.op_riwayat(&re, &m),
+            "reaksi" => self.op_reaksi(&re, &m),
+            "ubah" => self.op_ubah(&re, &m),
+            "hapus" => self.op_hapus(&re, &m),
+            "buzz" => self.op_buzz(&re, &m),
+            "baca" => self.op_baca(&re, &m),
+            "notif_daftar" => self.op_notif_daftar(&re),
+            "notif_baca" => self.op_notif_baca(&re, &m),
             "" => self.galat(re, "tidak_sah", "op wajib diisi"),
             _ => self.galat(re, "tidak_dikenal", "op belum ada di server v0.1"),
         }
@@ -458,6 +482,7 @@ impl Sambungan {
     }
 
     fn keluar_sesi(&mut self, re: &Value) {
+        crate::ruang::tinggalkan_semua(&self.app, self.nomor);
         self.lepas(true);
         match std::mem::replace(&mut self.siapa, Siapa::Belum) {
             Siapa::Akun { profil, sidik } => {
@@ -479,6 +504,7 @@ impl Sambungan {
     /// Sambungan berakhir: lepas dari kehadiran (kontak dikabari sesudah tenggang), tamu dilepas (nick bisa dipakai
     /// lagi). Sesi akun tetap berlaku untuk `lanjut`.
     fn selesai(&mut self) {
+        crate::ruang::tinggalkan_semua(&self.app, self.nomor);
         self.lepas(false);
         if let Siapa::Tamu { token, .. } = &self.siapa {
             self.app.tamu_keluar(token);

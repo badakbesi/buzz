@@ -72,7 +72,7 @@ async function akun(handle, nama, kota) {
 
 async function uji() {
   const st = await (await fetch(`${dasar}/api/status`)).json();
-  cek('database kosong, skema 2', st.akun === 0 && st.skema === 2, JSON.stringify(st));
+  cek('database kosong, skema 2 ke atas', st.akun === 0 && st.skema >= 2, JSON.stringify(st));
 
   const [A, ra] = await akun('Ratu', 'Ratu Aurion', 'Bandung');
   cek('daftar A: keadaan awal kosong', ra.ok && ra.keadaan?.kontak?.length === 0 && ra.keadaan?.grup?.length === 3, JSON.stringify(ra.keadaan));

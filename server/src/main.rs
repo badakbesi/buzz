@@ -1,12 +1,15 @@
 //! nusachat-server (Q202b, RENCANA_NUSACHAT): satu program yang menyajikan antarmuka web NusaChat (`frontend/dist`) dan
 //! WebSocket `/ws` dengan protokol `docs/protokol-v0.1.md`. Q202b: akun, sesi, tamu, detak, batas laju. Q202c1: kontak,
-//! kehadiran, blokir/abaikan, profil. Data di SQLite (`<data>/nusachat.db`). Lokal dulu (NK3): bawaan `127.0.0.1:28900`.
+//! kehadiran, blokir/abaikan, profil. Q202c2: ruang publik, moderasi, pesan, riwayat, reaksi, buzz, notifikasi. Data di SQLite (`<data>/nusachat.db`). Lokal dulu (NK3): bawaan `127.0.0.1:28900`.
 #![forbid(unsafe_code)]
 
 mod akun;
 mod db;
+mod db_ruang;
 mod hadir;
 mod kontak;
+mod pesan;
+mod ruang;
 mod ws;
 
 use std::collections::HashMap;
@@ -24,7 +27,7 @@ use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
 
 const USAGE: &str = "pemakaian: nusachat-server [--bind 127.0.0.1] [--port 28900] [--data data] [--web frontend/dist] \
-                     [--tenggang 30]\n  --tenggang <detik>  jeda sebelum orang yang terputus dianggap offline (0-3600)";
+                     [--tenggang 30] [--sementara 600]\n  --tenggang <detik>  jeda sebelum orang yang terputus dianggap offline (0-3600)\n  --sementara <detik> ruang sementara dihapus sesudah kosong selama ini (1-86400)";
 
 /// Keadaan bersama semua sambungan.
 pub struct Aplikasi {
@@ -32,6 +35,10 @@ pub struct Aplikasi {
     pub hadir: hadir::Hadir,
     /// Jeda sebelum orang yang sambungannya putus diumumkan offline (protokol bagian 1: 30 detik).
     pub tenggang: Duration,
+    /// Jeda sebelum ruang sementara yang kosong dihapus (opsi `--sementara`, bawaan 600 detik).
+    pub sementara: Duration,
+    /// Penghuni ruang, bisu, dan jeda buzz (Q202c2).
+    pub ruangan: ruang::Ruangan,
     /// Tamu yang sedang tersambung: token sesi -> nick. Hanya di memori; hilang saat tamu keluar atau server berhenti.
     tamu: Mutex<HashMap<String, String>>,
     /// Nomor tamu berikutnya (negatif, agar tidak bentrok dengan id akun).
@@ -40,11 +47,13 @@ pub struct Aplikasi {
 }
 
 impl Aplikasi {
-    fn baru(db: db::Db, tenggang: Duration) -> Self {
+    fn baru(db: db::Db, tenggang: Duration, sementara: Duration) -> Self {
         Self {
             db,
             hadir: hadir::Hadir::default(),
             tenggang,
+            sementara,
+            ruangan: ruang::Ruangan::default(),
             tamu: Mutex::new(HashMap::new()),
             tamu_nomor: AtomicI64::new(-1),
             online: AtomicI64::new(0),
@@ -86,6 +95,7 @@ struct Opsi {
     data: PathBuf,
     web: PathBuf,
     tenggang: u64,
+    sementara: u64,
 }
 
 fn nilai(args: &[String], i: usize) -> Result<String, String> {
@@ -101,6 +111,7 @@ fn baca_opsi(args: &[String]) -> Result<Opsi, String> {
         data: PathBuf::from("data"),
         web: PathBuf::from("frontend/dist"),
         tenggang: 30,
+        sementara: 600,
     };
     let mut i = 0;
     while i < args.len() {
@@ -119,6 +130,13 @@ fn baca_opsi(args: &[String]) -> Result<Opsi, String> {
                     .ok()
                     .filter(|d| *d <= 3600)
                     .ok_or_else(|| format!("--tenggang harus 0-3600 detik\n{USAGE}"))?;
+            }
+            "--sementara" => {
+                o.sementara = nilai(args, i)?
+                    .parse()
+                    .ok()
+                    .filter(|d| (1..=86_400).contains(d))
+                    .ok_or_else(|| format!("--sementara harus 1-86400 detik\n{USAGE}"))?;
             }
             "-h" | "--help" => return Err(USAGE.to_string()),
             lain => return Err(format!("opsi tidak dikenal: {lain}\n{USAGE}")),
@@ -169,7 +187,17 @@ async fn jalan(opsi: Opsi) -> Result<(), String> {
             index.display()
         ));
     }
-    let app = Arc::new(Aplikasi::baru(db, Duration::from_secs(opsi.tenggang)));
+    let awal = db
+        .ruang_isi_awal(akun::sekarang())
+        .map_err(|e| format!("ruang awal: {e}"))?;
+    if awal > 0 {
+        tracing::info!(ruang = awal, "ruang awal dibuat");
+    }
+    let app = Arc::new(Aplikasi::baru(
+        db,
+        Duration::from_secs(opsi.tenggang),
+        Duration::from_secs(opsi.sementara),
+    ));
     let statis = ServeDir::new(&opsi.web).fallback(ServeFile::new(&index));
     let router = Router::new()
         .route("/ws", get(ws::sambung))
@@ -261,6 +289,9 @@ mod tests {
         assert!(baca_opsi(&a(&["--port"])).is_err());
         assert!(baca_opsi(&a(&["--port", "x"])).is_err());
         assert!(baca_opsi(&a(&["--tenggang", "3601"])).is_err());
+        assert!(baca_opsi(&a(&["--sementara", "0"])).is_err());
+        assert_eq!(baca_opsi(&a(&["--sementara", "3"])).unwrap().sementara, 3);
+        assert_eq!(baca_opsi(&[]).unwrap().sementara, 600);
         assert!(baca_opsi(&a(&["--entah"])).is_err());
     }
 }

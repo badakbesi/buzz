@@ -98,6 +98,34 @@ tema, tampilan bubble/IRC). Riwayat pesan tidak ikut; diambil per tab dengan `ri
 Server membuat notifikasi tersimpan untuk: sebutan `@handle`, pesan pribadi saat tab tertutup, buzz, reaksi atas pesan sendiri,
 permintaan pertemanan, berkas selesai, panggilan tak terjawab. op `notif_daftar`, `notif_baca` (`id` atau `tujuan`). Peristiwa `notif`.
 
+### Pelaksanaan server (Q202c2): ruang, pesan, notifikasi
+- Kunci ruang di op adalah **`ruang`** (id angka atau nama, `#` boleh tidak ditulis), karena `id` dipakai nomor permintaan. Tujuan pesan:
+  `tujuan: {"ke": "ruang", "id": <id ruang>}` atau `{"ke": "pribadi", "user": "<handle>"}`. Pesan ruang hanya untuk sambungan yang sudah
+  `ruang_masuk`. **Tamu hanya bisa mengobrol di ruang**: tidak ada pesan pribadi, buzz, notifikasi, atau membuat ruang untuk tamu.
+- Ruang awal (dibuat bila tabel ruang kosong): `#Lobi-Nusantara`, `#Ngopi-Malam`, `#Bandung-Raya`, `#Surabaya-Timur`, `#Bengkel-Rust`,
+  `#Kopi-dan-Buku`, tanpa pemilik (admin server berperan pemilik). Ruang: `id, nama, topik, motd, kategori, maks, online, terkunci,
+  sementara, pemilik`. Peran: `pemilik`/`admin` (peringkat 3), `mod` (2), `anggota`/`tamu` (1); moderasi hanya terhadap peringkat lebih rendah.
+- `ruang_daftar` (`kategori`, `kata` opsional; urut penghuni terbanyak). `ruang_buat` (`nama`, `kategori`, `topik`, `maks` 2-500,
+  `sandi` ≥ 4 karakter opsional, `sementara`); ruang sementara dihapus sesudah kosong selama `--sementara` detik (bawaan 600).
+  `ruang_masuk` (`ruang`, `sandi`) menjawab `ruang, peran, penghuni, riwayat` (50 pesan terakhir); galat `terkunci`, `penuh`, `dilarang`
+  (dilarang masuk). `ruang_keluar`. `ruang_ubah` (`topik`, `motd`: mod ke atas; `sandi` (kosong = buka), `maks`: pemilik/admin).
+  `ruang_mod` (`user`, `nyala`), `ruang_kick` (`user`, `alasan`), `ruang_mute` (`user`, `menit` 0-1440, 0 = cabut; di memori),
+  `ruang_ban` (`user`, `menit` 0-525600, 0 = selamanya; tamu tidak bisa dilarang), `ruang_ban_batal` (`user`).
+- Peristiwa ruang: `ruang_gabung` (`ruang`, `penghuni`), `ruang_pergi` (`ruang`, `user`), `ruang_berubah` (`ruang`), `ruang_peran`
+  (`ruang`, `user`, `peran`), `ruang_dikick` (`ruang`, `nama`, `oleh`, `alasan`, `ban`). Gabung, pergi, topik, mod, kick, bisu, dan
+  larangan juga dicatat sebagai pesan jenis `gabung`, `pergi`, `sistem`.
+- Pesan: `id, ruang (null = pribadi), dari, ke, jenis (teks/aksi/buzz/gabung/pergi/sistem), teks, balas_ke {id, dari, teks, dihapus},
+  waktu (ms), diubah (ms, 0 = belum), dihapus, reaksi {kunci: [handle]}`. `kirim` menjawab `id, waktu, pesan` (+ `terkirim` untuk
+  pribadi = penerima sedang tersambung); batas 3 pesan/detik, ledakan 10 (`terlalu_cepat`). `riwayat` (`tujuan`, `sebelum`, `jumlah`
+  ≤ 100) menjawab `pesan, lagi` (+ `dibaca_sampai` untuk pribadi). `reaksi` (`pesan`, `kunci`, `nyala`), `ubah` (`pesan`, `teks`),
+  `hapus` (`pesan`; sendiri 15 menit, mod ruang kapan saja), `buzz` (`user`, sekali per 10 detik per tujuan), `baca` (`user`;
+  menandai pesan dan notifikasi pribadi dari orang itu).
+- Peristiwa pesan: `pesan`, `pesan_ubah` (`pesan`), `pesan_hapus` (`pesan` id, `ruang`, `oleh`), `reaksi` (`pesan`, `ruang`, `kunci`, `user`,
+  `nyala`), `terbaca` (`user`, `sampai`).
+- Notifikasi (`jenis`: `mention`, `pm` (penerima offline saat dikirim), `buzz`, `reaksi`, `teman`): `id, jenis, judul, isi, tujuan_jenis,
+  tujuan, dari, waktu, dibaca`; 500 terakhir per akun. `notif_daftar` (100 terbaru + `belum`), `notif_baca` (`notif` id, atau
+  `tujuan_jenis` + `tujuan`, atau `semua: true`). Peristiwa `notif`. Keadaan awal memuat `notif_belum`.
+
 ## 10. Sinyal WebRTC (berkas, panggilan, ruang suara)
 Server hanya meneruskan sinyal; isi berkas, suara, dan video berjalan langsung antarperangkat. Di jaringan lokal tanpa STUN/TURN
 (NK3); `ice_servers` diumumkan server agar nanti bisa diisi STUN/TURN tanpa ubah klien.

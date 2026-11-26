@@ -118,6 +118,7 @@ pub fn keadaan(app: &Aplikasi, id: i64) -> Result<Value, String> {
         "blokir": app.db.blokir_daftar(id, "blokir").map_err(e)?,
         "abaikan": app.db.blokir_daftar(id, "abaikan").map_err(e)?,
         "grup": GRUP,
+        "notif_belum": app.db.notif_belum(id).map_err(e)?,
     }))
 }
 
@@ -155,7 +156,7 @@ pub fn siarkan_hadir(app: &Aplikasi, id: i64) {
 
 impl Sambungan {
     /// (id, profil) bila akun terdaftar; tamu atau belum masuk dijawab galat.
-    fn akun_saja(&self, re: &Value) -> Option<(i64, Profil)> {
+    pub fn akun_saja(&self, re: &Value) -> Option<(i64, Profil)> {
         match &self.siapa {
             Siapa::Akun { profil, .. } => Some((profil.id, profil.clone())),
             Siapa::Tamu { .. } => {
@@ -253,10 +254,10 @@ impl Sambungan {
             p.pesan_status = potong(ps, 80);
         }
         p.status = s.to_string();
-        if !p.tamu {
-            if let Err(e) = self.app.db.status_simpan(p.id, &p.status, &p.pesan_status) {
-                return self.sistem(re, &e);
-            }
+        if !p.tamu
+            && let Err(e) = self.app.db.status_simpan(p.id, &p.status, &p.pesan_status)
+        {
+            return self.sistem(re, &e);
         }
         self.app.hadir.ubah_status(p.id, &p.status);
         let (id, tamu) = (p.id, p.tamu);
@@ -402,6 +403,15 @@ impl Sambungan {
         if let Err(e) = db.permintaan_buat(saya, t.id, &salam, &grup, waktu) {
             return self.sistem(re, &e);
         }
+        crate::pesan::notif(
+            &self.app,
+            t.id,
+            "teman",
+            &format!("@{} ingin berteman: {salam}", sp.handle),
+            "pribadi",
+            &sp.handle,
+            &sp.handle,
+        );
         let ke_dia = Permintaan {
             profil: sp,
             salam: salam.clone(),
