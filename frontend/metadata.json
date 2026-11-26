@@ -1,5 +1,5 @@
 {
-  "name": "NusaChat — Klien Komunikasi Real-Time Lintas Platform",
+  "name": "Buzz — Klien Komunikasi Real-Time Lintas Platform",
   "description": "Klien komunikasi real-time lintas platform (Browser, PC Desktop via Tauri, dan Mobile PWA) bergaya Nimbuzz, mig33, dan mIRC klasik dengan antarmuka Light Theme modern yang bersih, tajam, dan ultra-ringan.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

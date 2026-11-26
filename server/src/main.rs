@@ -1,6 +1,6 @@
-//! nusachat-server (Q202b, RENCANA_NUSACHAT): satu program yang menyajikan antarmuka web NusaChat (`frontend/dist`) dan
+//! buzz-server (Q202b, RENCANA_BUZZ): satu program yang menyajikan antarmuka web Buzz (`frontend/dist`) dan
 //! WebSocket `/ws` dengan protokol `docs/protokol-v0.1.md`. Q202b: akun, sesi, tamu, detak, batas laju. Q202c1: kontak,
-//! kehadiran, blokir/abaikan, profil. Q202c2: ruang publik, moderasi, pesan, riwayat, reaksi, buzz, notifikasi. Data di SQLite (`<data>/nusachat.db`). Lokal dulu (NK3): bawaan `127.0.0.1:28900`.
+//! kehadiran, blokir/abaikan, profil. Q202c2: ruang publik, moderasi, pesan, riwayat, reaksi, colek, notifikasi. Data di SQLite (`<data>/buzz.db`). Lokal dulu (NK3): bawaan `127.0.0.1:28900`.
 #![forbid(unsafe_code)]
 
 mod akun;
@@ -26,7 +26,7 @@ use axum::{Json, Router};
 use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
 
-const USAGE: &str = "pemakaian: nusachat-server [--bind 127.0.0.1] [--port 28900] [--data data] [--web frontend/dist] \
+const USAGE: &str = "pemakaian: buzz-server [--bind 127.0.0.1] [--port 28900] [--data data] [--web frontend/dist] \
                      [--tenggang 30] [--sementara 600]\n  --tenggang <detik>  jeda sebelum orang yang terputus dianggap offline (0-3600)\n  --sementara <detik> ruang sementara dihapus sesudah kosong selama ini (1-86400)";
 
 /// Keadaan bersama semua sambungan.
@@ -37,7 +37,7 @@ pub struct Aplikasi {
     pub tenggang: Duration,
     /// Jeda sebelum ruang sementara yang kosong dihapus (opsi `--sementara`, bawaan 600 detik).
     pub sementara: Duration,
-    /// Penghuni ruang, bisu, dan jeda buzz (Q202c2).
+    /// Penghuni ruang, bisu, dan jeda colek (Q202c2).
     pub ruangan: ruang::Ruangan,
     /// Tamu yang sedang tersambung: token sesi -> nick. Hanya di memori; hilang saat tamu keluar atau server berhenti.
     tamu: Mutex<HashMap<String, String>>,
@@ -148,7 +148,7 @@ fn baca_opsi(args: &[String]) -> Result<Opsi, String> {
 
 async fn status(State(app): State<Arc<Aplikasi>>) -> Json<Value> {
     Json(json!({
-        "nama": "nusachat-server",
+        "nama": "buzz-server",
         "versi": env!("CARGO_PKG_VERSION"),
         "protokol": "0.1",
         "skema": app.db.versi_skema().unwrap_or(-1),
@@ -179,7 +179,7 @@ async fn berhenti() {
 async fn jalan(opsi: Opsi) -> Result<(), String> {
     std::fs::create_dir_all(&opsi.data)
         .map_err(|e| format!("folder data {}: {e}", opsi.data.display()))?;
-    let db = db::Db::buka(&opsi.data.join("nusachat.db")).map_err(|e| format!("database: {e}"))?;
+    let db = db::Db::buka(&opsi.data.join("buzz.db")).map_err(|e| format!("database: {e}"))?;
     let index = opsi.web.join("index.html");
     if !index.is_file() {
         return Err(format!(
@@ -215,7 +215,7 @@ async fn jalan(opsi: Opsi) -> Result<(), String> {
     let listener = tokio::net::TcpListener::bind(alamat)
         .await
         .map_err(|e| format!("bind {alamat}: {e}"))?;
-    println!("nusachat: http://{alamat}/");
+    println!("buzz: http://{alamat}/");
     tracing::info!(%alamat, data = %opsi.data.display(), tenggang = opsi.tenggang, "server berjalan");
     axum::serve(listener, router)
         .with_graceful_shutdown(berhenti())

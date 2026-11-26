@@ -21,7 +21,7 @@ class SoundEngine {
     return this.ctx;
   }
 
-  public playBuzz() {
+  public playColek() {
     const ctx = this.getContext();
     if (!ctx) return;
 

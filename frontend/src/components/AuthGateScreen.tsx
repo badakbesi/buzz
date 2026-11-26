@@ -106,7 +106,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
       statusMessage:
         savedStatusMessage ||
         (isClaimingHandle
-          ? 'Handle baru terdaftar di jaringan NusaChat ⚡'
+          ? 'Handle baru terdaftar di jaringan Buzz ⚡'
           : 'Ngopi sore sambil pantau ruang #Lobi-Nusantara ☕'),
       pastelBg: preset.bg,
       pastelText: preset.text,
@@ -168,7 +168,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-bold text-sm tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
-                NusaChat
+                Buzz
               </span>
               <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 text-[#0284C7] dark:text-sky-300 border border-sky-200 dark:border-sky-800">
                 v2.4 • Tauri / Web / PWA
@@ -228,7 +228,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
                 </h1>
               </div>
               <p className="text-[11px] font-mono text-[#10B981] mt-0.5">
-                ● Gate Node: id-jkt-01.nusachat.net (14ms)
+                ● Gate Node: id-jkt-01.buzz.net (14ms)
               </p>
             </div>
 

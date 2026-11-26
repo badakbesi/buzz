@@ -3,8 +3,8 @@
 // Server harus memakai database KOSONG dan --tenggang 1 (orang yang terputus diumumkan offline sesudah 1 detik).
 const dasar = process.argv[2] ?? 'http://127.0.0.1:28900';
 const WS = `${dasar.replace(/^http/, 'ws')}/ws`;
-const S = 'sandi-uji-nusachat';
-const S2 = 'sandi-baru-nusachat';
+const S = 'sandi-uji-buzz';
+const S2 = 'sandi-baru-buzz';
 let gagal = 0;
 
 function cek(nama, benar, info = '') {

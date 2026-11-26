@@ -72,7 +72,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
       cityTag,
       interestTag,
       status,
-      statusMessage: statusMessage.trim() || 'Tersedia di jaringan NusaChat',
+      statusMessage: statusMessage.trim() || 'Tersedia di jaringan Buzz',
       pastelBg: preset.bg,
       pastelText: preset.text,
       pastelBorder: preset.border,

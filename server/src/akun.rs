@@ -1,4 +1,4 @@
-//! Aturan akun NusaChat v0.1 (protokol bagian 2): handle, kata sandi (Argon2id), token sesi, nick tamu.
+//! Aturan akun Buzz v0.1 (protokol bagian 2): handle, kata sandi (Argon2id), token sesi, nick tamu.
 
 use argon2::password_hash::SaltString;
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};

@@ -84,7 +84,7 @@ pub struct Sambungan {
     /// Nomor sambungan di daftar kehadiran.
     pub nomor: u64,
     ember: Ember,
-    /// Batas pesan obrolan dan buzz: 3 per detik, ledakan 10 (protokol bagian 1).
+    /// Batas pesan obrolan dan colek: 3 per detik, ledakan 10 (protokol bagian 1).
     pub ember_obrolan: Ember,
 }
 
@@ -246,7 +246,7 @@ impl Sambungan {
             "reaksi" => self.op_reaksi(&re, &m),
             "ubah" => self.op_ubah(&re, &m),
             "hapus" => self.op_hapus(&re, &m),
-            "buzz" => self.op_buzz(&re, &m),
+            "colek" => self.op_colek(&re, &m),
             "baca" => self.op_baca(&re, &m),
             "notif_daftar" => self.op_notif_daftar(&re),
             "notif_baca" => self.op_notif_baca(&re, &m),

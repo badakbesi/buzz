@@ -47,7 +47,7 @@ interface RoomRosterProps {
   lang: Language;
   onCloseDrawer: () => void;
   onUserClick: (contact: Contact, e: React.MouseEvent) => void;
-  onTriggerBuzz: () => void;
+  onTriggerColek: () => void;
   onTriggerP2PFile: () => void;
   onCancelP2P: (transferId: string) => void;
   onSimulateRoomJoinLeave: () => void;
@@ -74,7 +74,7 @@ export const RoomRoster: React.FC<RoomRosterProps> = ({
   lang,
   onCloseDrawer,
   onUserClick,
-  onTriggerBuzz,
+  onTriggerColek,
   onTriggerP2PFile,
   onCancelP2P,
   onSimulateRoomJoinLeave,
@@ -654,11 +654,11 @@ export const RoomRoster: React.FC<RoomRosterProps> = ({
               <div className="grid grid-cols-2 gap-1.5 pt-1">
                 <button
                   type="button"
-                  onClick={onTriggerBuzz}
+                  onClick={onTriggerColek}
                   className="flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-800 rounded transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <BellRing className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>BUZZ!</span>
+                  <span>COLEK!</span>
                 </button>
                 <button
                   type="button"

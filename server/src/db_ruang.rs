@@ -150,7 +150,7 @@ pub struct Pesan {
     pub dari_handle: String,
     /// Akun penerima pesan pribadi.
     pub ke: Option<i64>,
-    /// `teks`, `aksi`, `buzz`, `gabung`, `pergi`, `sistem`.
+    /// `teks`, `aksi`, `colek`, `gabung`, `pergi`, `sistem`.
     pub jenis: String,
     pub teks: String,
     pub balas_ke: Option<i64>,

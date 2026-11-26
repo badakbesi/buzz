@@ -39,7 +39,7 @@ export const getNotificationTypeBadge = (type: AppNotificationType) => {
         icon: AtSign,
         bg: 'bg-sky-100 dark:bg-sky-950/80 text-[#0284C7] dark:text-sky-300 border-sky-200 dark:border-sky-800',
       };
-    case 'buzz':
+    case 'colek':
       return {
         icon: Zap,
         bg: 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800',
@@ -98,7 +98,7 @@ export const NotificationCenterModal: React.FC<NotificationCenterModalProps> = (
   const filteredList = notifications.filter((n) => {
     if (filter === 'unread') return !n.read;
     if (filter === 'mentions') {
-      return n.type === 'mention' || n.type === 'buzz' || n.type === 'reaction';
+      return n.type === 'mention' || n.type === 'colek' || n.type === 'reaction';
     }
     return true;
   });

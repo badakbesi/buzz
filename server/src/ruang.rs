@@ -29,12 +29,12 @@ struct Penghuni {
     pengirim: Pengirim,
 }
 
-/// Penghuni semua ruang (per nomor sambungan), daftar bisu, dan jeda buzz. Hanya di memori.
+/// Penghuni semua ruang (per nomor sambungan), daftar bisu, dan jeda colek. Hanya di memori.
 #[derive(Default)]
 pub struct Ruangan {
     peta: Mutex<HashMap<i64, HashMap<u64, Penghuni>>>,
     bisu: Mutex<HashMap<(i64, i64), Instant>>,
-    buzz: Mutex<HashMap<(i64, i64), Instant>>,
+    colek: Mutex<HashMap<(i64, i64), Instant>>,
 }
 
 fn kunci<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -171,9 +171,9 @@ impl Ruangan {
         }
     }
 
-    /// Buzz dari `dari` ke `ke` paling banyak sekali per 10 detik.
-    pub fn buzz_boleh(&self, dari: i64, ke: i64) -> bool {
-        let mut b = kunci(&self.buzz);
+    /// Colek dari `dari` ke `ke` paling banyak sekali per 10 detik.
+    pub fn colek_boleh(&self, dari: i64, ke: i64) -> bool {
+        let mut b = kunci(&self.colek);
         let kini = Instant::now();
         let lalu = b.get(&(dari, ke)).copied();
         if lalu.is_some_and(|t| kini.duration_since(t) < Duration::from_secs(10)) {
@@ -908,7 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn bisu_dan_buzz() {
+    fn bisu_dan_colek() {
         let r = Ruangan::default();
         assert!(!r.bisu(1, 2));
         r.bisu_atur(1, 2, Some(Instant::now() + Duration::from_secs(60)));
@@ -918,8 +918,8 @@ mod tests {
         r.bisu_atur(1, 2, Some(Instant::now() + Duration::from_secs(60)));
         r.bisu_atur(1, 2, None);
         assert!(!r.bisu(1, 2));
-        assert!(r.buzz_boleh(1, 2));
-        assert!(!r.buzz_boleh(1, 2));
-        assert!(r.buzz_boleh(2, 1) && r.buzz_boleh(1, 3));
+        assert!(r.colek_boleh(1, 2));
+        assert!(!r.colek_boleh(1, 2));
+        assert!(r.colek_boleh(2, 1) && r.colek_boleh(1, 3));
     }
 }

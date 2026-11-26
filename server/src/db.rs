@@ -1,4 +1,4 @@
-//! Penyimpanan SQLite NusaChat (protokol bagian 11). Skema bernomor lewat `PRAGMA user_version`:
+//! Penyimpanan SQLite Buzz (protokol bagian 11). Skema bernomor lewat `PRAGMA user_version`:
 //! 1 (Q202b) `akun`, `sesi`; 2 (Q202c1) kolom `akun.status`, tabel `kontak`, `permintaan`, `blokir`;
 //! 3 (Q202c2) `ruang`, `ruang_mod`, `ruang_ban`, `pesan`, `reaksi`, `baca`, `notif` (modul `db_ruang`).
 

@@ -40,7 +40,7 @@ import {
 } from '../types';
 import { SAMPLE_P2P_FILES } from '../mockData';
 import { ChatTabs, getPresenceDotColor, getPresenceLabel } from './ChatTabs';
-import { BuzzEffectWrapper, BuzzButton } from './BuzzEffect';
+import { ColekEffectWrapper, ColekButton } from './ColekEffect';
 import { P2PTransferCard } from './P2PTransferCard';
 import { VoiceVideoStage } from './VoiceVideoStage';
 import { TRANSLATIONS, translateGroup } from '../i18n';
@@ -55,9 +55,9 @@ interface MessageStreamProps {
   rooms: PublicRoom[];
   p2pTransfers: P2PTransfer[];
   typingUsers: string[];
-  isBuzzing: boolean;
-  lastBuzzInfo: { sender: string; target: string } | null;
-  buzzCooldown: number;
+  isDicolek: boolean;
+  lastColekInfo: { sender: string; target: string } | null;
+  colekCooldown: number;
   showWatermark: boolean;
   isRightPanelOpen: boolean;
   pendingMention: string | null;
@@ -81,7 +81,7 @@ interface MessageStreamProps {
   onToggleViewMode: (tabId: string, mode: StreamViewMode, applyToAll?: boolean) => void;
   onSendMessage: (content: string, replyTo?: MessageReplyRef) => void;
   onToggleReaction: (messageId: string, reactionKey: ReactionKey) => void;
-  onTriggerBuzz: () => void;
+  onTriggerColek: () => void;
   onSendP2PFile: (fileInfo: { name: string; size: string; bytes: number; type: string }) => void;
   onCancelP2P: (transferId: string) => void;
   onUserClick: (contact: Contact, e: React.MouseEvent) => void;
@@ -122,7 +122,7 @@ const SLASH_COMMANDS = [
     descEn: 'Narrative action (e.g. /me brews coffee)',
   },
   {
-    cmd: '/buzz',
+    cmd: '/colek',
     descId: 'Getarkan panel obrolan lawan bicara (400ms)',
     descEn: 'Shake peer chat window (400ms)',
   },
@@ -152,9 +152,9 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
   rooms,
   p2pTransfers,
   typingUsers,
-  isBuzzing,
-  lastBuzzInfo,
-  buzzCooldown,
+  isDicolek,
+  lastColekInfo,
+  colekCooldown,
   showWatermark,
   isRightPanelOpen,
   pendingMention,
@@ -178,7 +178,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
   onToggleViewMode,
   onSendMessage,
   onToggleReaction,
-  onTriggerBuzz,
+  onTriggerColek,
   onSendP2PFile,
   onCancelP2P,
   onUserClick,
@@ -508,7 +508,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
   const allTabsShareActiveMode = tabs.every((tb) => tb.viewMode === activeTab.viewMode);
 
   return (
-    <BuzzEffectWrapper isBuzzing={isBuzzing} lastBuzzInfo={lastBuzzInfo} lang={lang}>
+    <ColekEffectWrapper isDicolek={isDicolek} lastColekInfo={lastColekInfo} lang={lang}>
       {/* 1. Multi-Conversation Tab Bar */}
       <ChatTabs
         tabs={tabs}
@@ -961,8 +961,8 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
               );
             }
 
-            // System BUZZ row
-            if (msg.type === 'system-buzz') {
+            // System COLEK row
+            if (msg.type === 'system-colek') {
               return (
                 <div
                   key={msg.id}
@@ -1229,7 +1229,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
         </div>
       )}
 
-      {/* 5. Input Box with Quote Reply Banner, Paperclip P2P Drop & BUZZ! */}
+      {/* 5. Input Box with Quote Reply Banner, Paperclip P2P Drop & COLEK! */}
       <div className="p-2.5 bg-white dark:bg-[#111827] border-t border-[#E2E8F0] dark:border-[#1F2937] shrink-0 relative">
         <input
           ref={fileInputRef}
@@ -1436,9 +1436,9 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
           </button>
 
           {activeTab.type === 'private' && (
-            <BuzzButton
-              onBuzz={onTriggerBuzz}
-              cooldownSec={buzzCooldown}
+            <ColekButton
+              onColek={onTriggerColek}
+              cooldownSec={colekCooldown}
               targetName={activeContact ? activeContact.username : activeTab.title}
               lang={lang}
             />
@@ -1478,6 +1478,6 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
           </button>
         </div>
       </div>
-    </BuzzEffectWrapper>
+    </ColekEffectWrapper>
   );
 };

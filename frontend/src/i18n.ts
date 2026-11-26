@@ -5,7 +5,7 @@ export const TRANSLATIONS = {
     // Header & Modes
     slimWindowMode: 'Mode Jendela Ramping',
     expand3Col: 'Bentangkan 3-Kolom',
-    slimWindowHeader: 'NusaChat — Jendela Ramping',
+    slimWindowHeader: 'Buzz — Jendela Ramping',
     expandBtn: 'Bentangkan',
     switchIdentity: 'Ganti Identitas',
     logoutBtn: 'Keluar',
@@ -135,7 +135,7 @@ export const TRANSLATIONS = {
     notificationsButtonLabel: 'Buka Pusat Notifikasi',
     notifFilterAll: 'Semua',
     notifFilterUnread: 'Belum Dibaca',
-    notifFilterMentions: '@Sebut & BUZZ!',
+    notifFilterMentions: '@Sebut & COLEK!',
     notifMarkAllReadBtn: 'Tandai Dibaca',
     notifClearAllBtn: 'Bersihkan',
     notifSimulateBtn: '+ Simulasi Notif',
@@ -187,7 +187,7 @@ export const TRANSLATIONS = {
     voiceRosterGroup: 'Sedang Bicara / di Voice',
     voiceParticipantsCount: '{count} di suara',
 
-    // Input Bar & Buzz
+    // Input Bar & Colek
     p2pDirectHeader: 'P2P Direct File Drop',
     p2pZeroServerBadge: 'P2P Langsung • Nol Penyimpanan Server',
     chooseDeviceFile: 'Pilih Berkas dari Perangkat...',
@@ -197,8 +197,8 @@ export const TRANSLATIONS = {
     inputRoomPlaceholder: 'Kirim pesan ke {room}... (Enter kirim, Shift+Enter baris baru)',
     inputPmPlaceholder: 'Pesan pribadi ke @{user}...',
     sendBtn: 'Kirim',
-    buzzSentBanner: 'BUZZ! Terkirim ke {target}',
-    buzzTitle: 'Kirim getaran perhatian (BUZZ!) kepada {target}',
+    colekSentBanner: 'COLEK! Terkirim ke {target}',
+    colekTitle: 'Colek {target} (getarkan jendela obrolannya)',
     sendFileBtn: 'Kirim File',
     savedLocally: 'Tersimpan Lokal',
     toPeer: 'Ke @{peer}',
@@ -282,7 +282,7 @@ export const TRANSLATIONS = {
     manageFullBtn: 'Kelola Penuh',
 
     // Entry Screen Modal
-    entryModalTitle: 'Alur Masuk Instan — Simpul Lobi NusaChat',
+    entryModalTitle: 'Alur Masuk Instan — Simpul Lobi Buzz',
     nicknameLabel: 'Nickname Jaringan (Gaya mIRC / mig33)',
     cityInterestTagLabel: 'Tag Kota / Minat (Opsional)',
     initialStatusLabel: 'Status Awal',
@@ -296,7 +296,7 @@ export const TRANSLATIONS = {
     // Header & Modes
     slimWindowMode: 'Slim Buddy Window',
     expand3Col: 'Expand 3-Column',
-    slimWindowHeader: 'NusaChat — Slim Buddy List',
+    slimWindowHeader: 'Buzz — Slim Buddy List',
     expandBtn: 'Expand',
     switchIdentity: 'Switch Identity',
     logoutBtn: 'Logout',
@@ -426,7 +426,7 @@ export const TRANSLATIONS = {
     notificationsButtonLabel: 'Open Notification Center',
     notifFilterAll: 'All',
     notifFilterUnread: 'Unread',
-    notifFilterMentions: '@Mentions & BUZZ!',
+    notifFilterMentions: '@Mentions & COLEK!',
     notifMarkAllReadBtn: 'Mark All Read',
     notifClearAllBtn: 'Clear All',
     notifSimulateBtn: '+ Simulate Alert',
@@ -478,7 +478,7 @@ export const TRANSLATIONS = {
     voiceRosterGroup: 'Speaking / in Voice',
     voiceParticipantsCount: '{count} in voice',
 
-    // Input Bar & Buzz
+    // Input Bar & Colek
     p2pDirectHeader: 'P2P Direct File Drop',
     p2pZeroServerBadge: 'Direct P2P • Zero Server Storage',
     chooseDeviceFile: 'Select File from Device...',
@@ -488,8 +488,8 @@ export const TRANSLATIONS = {
     inputRoomPlaceholder: 'Message {room}... (Enter to send, Shift+Enter for new line)',
     inputPmPlaceholder: 'Private message @{user}...',
     sendBtn: 'Send',
-    buzzSentBanner: 'BUZZ! Sent to {target}',
-    buzzTitle: 'Send attention shake (BUZZ!) to {target}',
+    colekSentBanner: 'COLEK! Sent to {target}',
+    colekTitle: 'Send attention shake (COLEK!) to {target}',
     sendFileBtn: 'Send File',
     savedLocally: 'Saved Locally',
     toPeer: 'To @{peer}',
@@ -573,7 +573,7 @@ export const TRANSLATIONS = {
     manageFullBtn: 'Manage All',
 
     // Entry Screen Modal
-    entryModalTitle: 'Instant Entry — NusaChat Lobby Node',
+    entryModalTitle: 'Instant Entry — Buzz Lobby Node',
     nicknameLabel: 'Network Nickname (mIRC / mig33 Style)',
     cityInterestTagLabel: 'City / Interest Tag (Optional)',
     initialStatusLabel: 'Initial Presence',

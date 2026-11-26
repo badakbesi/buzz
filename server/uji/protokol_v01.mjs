@@ -1,11 +1,11 @@
-// protokol_v01.mjs - uji protokol NusaChat v0.1 (Q202b) terhadap server yang sedang jalan. Node 22+ (WebSocket bawaan).
+// protokol_v01.mjs - uji protokol Buzz v0.1 (Q202b) terhadap server yang sedang jalan. Node 22+ (WebSocket bawaan).
 //   node server/uji/protokol_v01.mjs <tahap1|tahap2> [http://127.0.0.1:28900] [berkas-token]
 // tahap1: database baru (kosong); tahap2: sesudah server dimulai ulang dengan data yang sama.
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const [tahap, dasar = 'http://127.0.0.1:28900', berkasToken = '/tmp/nusachat-uji-token'] = process.argv.slice(2);
+const [tahap, dasar = 'http://127.0.0.1:28900', berkasToken = '/tmp/buzz-uji-token'] = process.argv.slice(2);
 const WS = `${dasar.replace(/^http/, 'ws')}/ws`;
-const SANDI = 'sandi-uji-nusachat';
+const SANDI = 'sandi-uji-buzz';
 let gagal = 0;
 
 function cek(nama, benar, info = '') {
@@ -58,9 +58,9 @@ const tidur = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 async function http() {
   const s = await (await fetch(`${dasar}/api/status`)).json();
-  cek('GET /api/status', s.nama === 'nusachat-server' && s.protokol === '0.1', JSON.stringify(s));
+  cek('GET /api/status', s.nama === 'buzz-server' && s.protokol === '0.1', JSON.stringify(s));
   const i = await fetch(`${dasar}/`);
-  cek('GET / antarmuka NusaChat', i.status === 200 && (await i.text()).includes('id="root"'), `HTTP ${i.status}`);
+  cek('GET / antarmuka Buzz', i.status === 200 && (await i.text()).includes('id="root"'), `HTTP ${i.status}`);
   const f = await fetch(`${dasar}/ruang/lobi-nusantara`);
   cek('rute antarmuka lain -> index.html', f.status === 200 && (await f.text()).includes('id="root"'), `HTTP ${f.status}`);
   return s;

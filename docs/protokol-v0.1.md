@@ -1,6 +1,6 @@
-# Protokol NusaChat v0.1 (draf Quick, 26 Nov 2026 20.10 — dibaca pencipta sebelum kode)
+# Protokol Buzz v0.1 (draf Quick, 26 Nov 2026 20.10 — dibaca pencipta sebelum kode)
 
-Satu server (`nusachat-server`, Rust) menyajikan antarmuka web dan satu WebSocket. Keputusan pencipta: server Rust (NK1), semua fitur
+Satu server (`buzz-server`, Rust) menyajikan antarmuka web dan satu WebSocket. Keputusan pencipta: server Rust (NK1), semua fitur
 sekaligus (NK2), lokal dulu (NK3), **server menyimpan semua riwayat** (NK4, 26 Nov 20.00).
 
 ## 1. Sambungan
@@ -51,7 +51,7 @@ tema, tampilan bubble/IRC). Riwayat pesan tidak ikut; diambil per tab dengan `ri
 | `teman_terima` / `teman_tolak` (`dari`, `grup`) | peristiwa `teman_baru` ke kedua pihak |
 | `teman_hapus`, `teman_grup` (pindah grup), `teman_catatan` | grup: `Keluarga`, `Rekan Kerja`, `Teman Nongkrong` |
 | `abaikan` / `abaikan_batal` | pesan dan suara dari orang itu tidak ditampilkan (masih diterima server) |
-| `blokir` / `blokir_batal` | tidak bisa mengirim pesan pribadi, buzz, panggilan, berkas, atau permintaan; tidak melihat kehadiran |
+| `blokir` / `blokir_batal` | tidak bisa mengirim pesan pribadi, colek, panggilan, berkas, atau permintaan; tidak melihat kehadiran |
 | `cari` (`kata`) | handle/nama/kota/minat, paling banyak 20 |
 
 ### Pelaksanaan server (Q202c1)
@@ -82,7 +82,7 @@ tema, tampilan bubble/IRC). Riwayat pesan tidak ikut; diambil per tab dengan `ri
   `waktu` (server, milidetik UTC). Peristiwa `pesan` ke semua penerima; pengirim mendapat `terkirim` bila penerima pribadi sedang online,
   `terbaca` saat tab dibuka.
 - op `reaksi`: `pesan`, `kunci` (`like`, `laugh`, `heart`, `cool`, `fire`, `coffee`), `nyala` (benar/salah). Peristiwa `reaksi`.
-- op `buzz` (pribadi): paling banyak 1 per 10 detik per tujuan. Peristiwa `buzz`.
+- op `colek` (pribadi): paling banyak 1 per 10 detik per tujuan. Peristiwa `colek`.
 - op `ubah` / `hapus` pesan sendiri: dalam 15 menit; mod boleh menghapus pesan di ruangnya. Riwayat menyimpan tanda "diubah"/"dihapus".
 - Pesan sistem (gabung, pergi, kick, topik, panggilan) dibuat server dan ikut riwayat ruang.
 - **Riwayat (NK4):** semua pesan ruang dan pribadi disimpan di SQLite server, tanpa batas waktu; `riwayat` (`tujuan`, `sebelum` id,
@@ -92,16 +92,16 @@ tema, tampilan bubble/IRC). Riwayat pesan tidak ikut; diambil per tab dengan `ri
 ## 8. Perintah slash (diurai klien, dikirim sebagai op biasa)
 `/me <aksi>`, `/join #ruang [sandi]`, `/part`, `/msg @user <teks>`, `/away [pesan]`, `/back`, `/topic <teks>`, `/motd <teks>`,
 `/kick @user [alasan]`, `/mute @user <menit>`, `/ban @user [menit]`, `/op @user`, `/deop @user`, `/ignore @user`, `/block @user`,
-`/buzz @user`, `/whois @user`, `/clear` (lokal), `/help`.
+`/colek @user`, `/whois @user`, `/clear` (lokal), `/help`.
 
 ## 9. Notifikasi
-Server membuat notifikasi tersimpan untuk: sebutan `@handle`, pesan pribadi saat tab tertutup, buzz, reaksi atas pesan sendiri,
+Server membuat notifikasi tersimpan untuk: sebutan `@handle`, pesan pribadi saat tab tertutup, colek, reaksi atas pesan sendiri,
 permintaan pertemanan, berkas selesai, panggilan tak terjawab. op `notif_daftar`, `notif_baca` (`id` atau `tujuan`). Peristiwa `notif`.
 
 ### Pelaksanaan server (Q202c2): ruang, pesan, notifikasi
 - Kunci ruang di op adalah **`ruang`** (id angka atau nama, `#` boleh tidak ditulis), karena `id` dipakai nomor permintaan. Tujuan pesan:
   `tujuan: {"ke": "ruang", "id": <id ruang>}` atau `{"ke": "pribadi", "user": "<handle>"}`. Pesan ruang hanya untuk sambungan yang sudah
-  `ruang_masuk`. **Tamu hanya bisa mengobrol di ruang**: tidak ada pesan pribadi, buzz, notifikasi, atau membuat ruang untuk tamu.
+  `ruang_masuk`. **Tamu hanya bisa mengobrol di ruang**: tidak ada pesan pribadi, colek, notifikasi, atau membuat ruang untuk tamu.
 - Ruang awal (dibuat bila tabel ruang kosong): `#Lobi-Nusantara`, `#Ngopi-Malam`, `#Bandung-Raya`, `#Surabaya-Timur`, `#Bengkel-Rust`,
   `#Kopi-dan-Buku`, tanpa pemilik (admin server berperan pemilik). Ruang: `id, nama, topik, motd, kategori, maks, online, terkunci,
   sementara, pemilik`. Peran: `pemilik`/`admin` (peringkat 3), `mod` (2), `anggota`/`tamu` (1); moderasi hanya terhadap peringkat lebih rendah.
@@ -114,15 +114,15 @@ permintaan pertemanan, berkas selesai, panggilan tak terjawab. op `notif_daftar`
 - Peristiwa ruang: `ruang_gabung` (`ruang`, `penghuni`), `ruang_pergi` (`ruang`, `user`), `ruang_berubah` (`ruang`), `ruang_peran`
   (`ruang`, `user`, `peran`), `ruang_dikick` (`ruang`, `nama`, `oleh`, `alasan`, `ban`). Gabung, pergi, topik, mod, kick, bisu, dan
   larangan juga dicatat sebagai pesan jenis `gabung`, `pergi`, `sistem`.
-- Pesan: `id, ruang (null = pribadi), dari, ke, jenis (teks/aksi/buzz/gabung/pergi/sistem), teks, balas_ke {id, dari, teks, dihapus},
+- Pesan: `id, ruang (null = pribadi), dari, ke, jenis (teks/aksi/colek/gabung/pergi/sistem), teks, balas_ke {id, dari, teks, dihapus},
   waktu (ms), diubah (ms, 0 = belum), dihapus, reaksi {kunci: [handle]}`. `kirim` menjawab `id, waktu, pesan` (+ `terkirim` untuk
   pribadi = penerima sedang tersambung); batas 3 pesan/detik, ledakan 10 (`terlalu_cepat`). `riwayat` (`tujuan`, `sebelum`, `jumlah`
   ≤ 100) menjawab `pesan, lagi` (+ `dibaca_sampai` untuk pribadi). `reaksi` (`pesan`, `kunci`, `nyala`), `ubah` (`pesan`, `teks`),
-  `hapus` (`pesan`; sendiri 15 menit, mod ruang kapan saja), `buzz` (`user`, sekali per 10 detik per tujuan), `baca` (`user`;
+  `hapus` (`pesan`; sendiri 15 menit, mod ruang kapan saja), `colek` (`user`, sekali per 10 detik per tujuan), `baca` (`user`;
   menandai pesan dan notifikasi pribadi dari orang itu).
 - Peristiwa pesan: `pesan`, `pesan_ubah` (`pesan`), `pesan_hapus` (`pesan` id, `ruang`, `oleh`), `reaksi` (`pesan`, `ruang`, `kunci`, `user`,
   `nyala`), `terbaca` (`user`, `sampai`).
-- Notifikasi (`jenis`: `mention`, `pm` (penerima offline saat dikirim), `buzz`, `reaksi`, `teman`): `id, jenis, judul, isi, tujuan_jenis,
+- Notifikasi (`jenis`: `mention`, `pm` (penerima offline saat dikirim), `colek`, `reaksi`, `teman`): `id, jenis, judul, isi, tujuan_jenis,
   tujuan, dari, waktu, dibaca`; 500 terakhir per akun. `notif_daftar` (100 terbaru + `belum`), `notif_baca` (`notif` id, atau
   `tujuan_jenis` + `tujuan`, atau `semua: true`). Peristiwa `notif`. Keadaan awal memuat `notif_belum`.
 
@@ -140,7 +140,7 @@ Server hanya meneruskan sinyal; isi berkas, suara, dan video berjalan langsung a
   `suara_peserta`. Mesh: setiap peserta membuat koneksi ke semua peserta lain; batas 6 peserta per ruang suara (NK2, lokal). PTT dan
   deteksi bicara di klien; `bicara` hanya untuk tampilan.
 
-## 11. Penyimpanan (SQLite `data/nusachat.db`)
+## 11. Penyimpanan (SQLite `data/buzz.db`)
 Tabel: `akun`, `sesi`, `kontak`, `permintaan`, `blokir`, `ruang`, `ruang_peran`, `ruang_ban`, `pesan`, `reaksi`, `baca`, `notif`,
 `berkas_catatan`, `pengaturan`. Mode WAL, cadangan = salin berkas saat server berhenti. Admin pertama = akun pertama yang mendaftar
 (bisa diganti lewat perintah server).

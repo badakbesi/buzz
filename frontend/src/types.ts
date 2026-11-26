@@ -108,7 +108,7 @@ export type MessageType =
   | 'text'
   | 'system-join'
   | 'system-leave'
-  | 'system-buzz'
+  | 'system-colek'
   | 'system-action'
   | 'system-voice'
   | 'p2p-file';
@@ -169,7 +169,7 @@ export type MobileNavTab = 'contacts' | 'chats' | 'rooms' | 'settings';
 export type AppNotificationType =
   | 'mention'
   | 'pm'
-  | 'buzz'
+  | 'colek'
   | 'reaction'
   | 'buddy-request'
   | 'p2p-complete'

@@ -1,12 +1,12 @@
-// obrolan_v01.mjs - uji ruang publik, moderasi, pesan ruang/pribadi, riwayat, reaksi, ubah/hapus, buzz, tanda baca,
+// obrolan_v01.mjs - uji ruang publik, moderasi, pesan ruang/pribadi, riwayat, reaksi, ubah/hapus, colek, tanda baca,
 // notifikasi (protokol v0.1 bagian 6-9; Q202c2). Node 22+.
 //   node server/uji/obrolan_v01.mjs tahap1 [http://127.0.0.1:28900] [berkas-keadaan]   (database KOSONG, --tenggang 1 --sementara 3)
 //   node server/uji/obrolan_v01.mjs tahap2 [http://127.0.0.1:28900] [berkas-keadaan]   (sesudah server dimulai ulang, data sama)
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const [tahap, dasar = 'http://127.0.0.1:28900', berkas = '/tmp/nusachat-obrolan.json'] = process.argv.slice(2);
+const [tahap, dasar = 'http://127.0.0.1:28900', berkas = '/tmp/buzz-obrolan.json'] = process.argv.slice(2);
 const WS = `${dasar.replace(/^http/, 'ws')}/ws`;
-const S = 'sandi-uji-nusachat';
+const S = 'sandi-uji-buzz';
 let gagal = 0;
 const tidur = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -235,25 +235,25 @@ async function tahap1() {
   cek('notif_baca tanpa isi ditolak', !r.ok && r.galat === 'tidak_sah');
   D2.tutup();
 
-  // Blokir dan buzz.
+  // Blokir dan colek.
   await C.minta('blokir', { handle: 'Ratu' });
   r = await A.minta('kirim', { tujuan: kePribadi('Citra_Yk'), teks: 'masih di sana?' });
   cek('pesan ke yang memblokir: diblokir', !r.ok && r.galat === 'diblokir');
   r = await C.minta('kirim', { tujuan: kePribadi('Ratu'), teks: 'x' });
   cek('pesan ke yang diblokir sendiri: dilarang', !r.ok && r.galat === 'dilarang');
-  r = await A.minta('buzz', { user: 'Citra_Yk' });
-  cek('buzz ke yang memblokir: diblokir', !r.ok && r.galat === 'diblokir');
+  r = await A.minta('colek', { user: 'Citra_Yk' });
+  cek('colek ke yang memblokir: diblokir', !r.ok && r.galat === 'diblokir');
   await C.minta('blokir_batal', { handle: 'Ratu' });
-  r = await A.minta('buzz', { user: 'Budi_Sby' });
-  cek('buzz', r.ok && r.pesan?.jenis === 'buzz' && r.terkirim === true);
-  e = await B.peristiwa('pesan', (x) => x.pesan.jenis === 'buzz' && x.pesan.dari === 'Ratu');
-  cek('B menerima buzz', !!e);
-  e = await B.peristiwa('notif', (x) => x.notif.jenis === 'buzz');
-  cek('B menerima notif buzz', !!e);
-  r = await A.minta('buzz', { user: 'Budi_Sby' });
-  cek('buzz kedua dalam 10 detik ditolak', !r.ok && r.galat === 'terlalu_cepat');
-  r = await T.minta('buzz', { user: 'Ratu' });
-  cek('tamu tidak bisa buzz', !r.ok && r.galat === 'dilarang');
+  r = await A.minta('colek', { user: 'Budi_Sby' });
+  cek('colek', r.ok && r.pesan?.jenis === 'colek' && r.terkirim === true);
+  e = await B.peristiwa('pesan', (x) => x.pesan.jenis === 'colek' && x.pesan.dari === 'Ratu');
+  cek('B menerima colek', !!e);
+  e = await B.peristiwa('notif', (x) => x.notif.jenis === 'colek');
+  cek('B menerima notif colek', !!e);
+  r = await A.minta('colek', { user: 'Budi_Sby' });
+  cek('colek kedua dalam 10 detik ditolak', !r.ok && r.galat === 'terlalu_cepat');
+  r = await T.minta('colek', { user: 'Ratu' });
+  cek('tamu tidak bisa colek', !r.ok && r.galat === 'dilarang');
 
   // Moderasi.
   r = await A.minta('ruang_mod', { ruang: lobi, user: 'Budi_Sby' });

@@ -25,14 +25,14 @@
   }
 }
 
-@keyframes buzz-shake-400 {
+@keyframes colek-shake-400 {
   0%, 100% { transform: translate3d(0, 0, 0); }
   15%, 45%, 75% { transform: translate3d(-4px, -1px, 0); }
   30%, 60%, 90% { transform: translate3d(4px, 1px, 0); }
 }
 
-.animate-buzz {
-  animation: buzz-shake-400 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+.animate-colek {
+  animation: colek-shake-400 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 /* Custom subtle scrollbars for high-density desktop layout */

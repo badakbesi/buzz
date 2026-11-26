@@ -215,7 +215,7 @@ export default function App() {
   // Theme (Light / Dark) & Language (ID / EN) state persisted in localStorage
   const [theme, setTheme] = useState<ThemeMode>(() => {
     try {
-      const saved = window.localStorage.getItem('nusachat_theme');
+      const saved = window.localStorage.getItem('buzz_theme');
       if (saved === 'dark' || saved === 'light') return saved;
     } catch {
       // ignore storage errors
@@ -228,7 +228,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     try {
-      window.localStorage.setItem('nusachat_theme', theme);
+      window.localStorage.setItem('buzz_theme', theme);
     } catch {
       // ignore storage errors
     }
@@ -296,9 +296,9 @@ export default function App() {
   const [sessionKilobytes, setSessionKilobytes] = useState<number>(21.8);
   const [currentPingMs, setCurrentPingMs] = useState<number>(14);
   const [typingByTarget, setTypingByTarget] = useState<Record<string, string[]>>({});
-  const [isBuzzing, setIsBuzzing] = useState<boolean>(false);
-  const [lastBuzzInfo, setLastBuzzInfo] = useState<{ sender: string; target: string } | null>(null);
-  const [buzzCooldown, setBuzzCooldown] = useState<number>(0);
+  const [isDicolek, setIsDicolek] = useState<boolean>(false);
+  const [lastColekInfo, setLastColekInfo] = useState<{ sender: string; target: string } | null>(null);
+  const [colekCooldown, setColekCooldown] = useState<number>(0);
   const [pendingMention, setPendingMention] = useState<string | null>(null);
 
   // Popovers & Modals
@@ -364,14 +364,14 @@ export default function App() {
     return () => clearInterval(timer);
   }, [activeCall?.id]);
 
-  // Cooldown timer for BUZZ button
+  // Cooldown timer for COLEK button
   useEffect(() => {
-    if (buzzCooldown <= 0) return;
+    if (colekCooldown <= 0) return;
     const timer = setInterval(() => {
-      setBuzzCooldown((prev) => Math.max(0, prev - 1));
+      setColekCooldown((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => clearInterval(timer);
-  }, [buzzCooldown]);
+  }, [colekCooldown]);
 
   // Animate active P2P file transfers smoothly to 100%
   useEffect(() => {
@@ -595,15 +595,15 @@ export default function App() {
         pastelBorder: '#A7F3D0',
       },
       {
-        type: 'buzz',
+        type: 'colek',
         title:
           lang === 'id'
-            ? `⚡ BUZZ! Perhatian dari @Nadia_Bdg`
-            : `⚡ BUZZ! Attention shake from @Nadia_Bdg`,
+            ? `⚡ COLEK! Perhatian dari @Nadia_Bdg`
+            : `⚡ COLEK! Attention shake from @Nadia_Bdg`,
         body:
           lang === 'id'
-            ? `@Nadia_Bdg mengirim getaran BUZZ! di jendela obrolan pribadi.`
-            : `@Nadia_Bdg sent a BUZZ! window shake in private chat.`,
+            ? `@Nadia_Bdg mencolek Anda di jendela obrolan pribadi.`
+            : `@Nadia_Bdg sent a COLEK! window shake in private chat.`,
         targetType: 'private',
         targetId: 'u-nadia',
         targetTitle: 'Nadia_Bdg',
@@ -652,8 +652,8 @@ export default function App() {
 
     const picked = samples[simNotifCursor % samples.length];
     setSimNotifCursor((prev) => prev + 1);
-    if (picked.type === 'buzz') {
-      soundEngine.playBuzz();
+    if (picked.type === 'colek') {
+      soundEngine.playColek();
     } else {
       soundEngine.playMessagePop();
     }
@@ -992,7 +992,7 @@ export default function App() {
       statusMessage: req.greeting,
       cityTag: req.cityTag,
       interestTag: req.interestTag,
-      clientInfo: 'NusaChat Web / PWA Client',
+      clientInfo: 'Buzz Web / PWA Client',
       pingMs: 19,
       joinedYear: 2026,
       idleMinutes: 0,
@@ -1071,11 +1071,11 @@ export default function App() {
       status: 'online',
       statusMessage:
         lang === 'id'
-          ? 'Baru bergabung di daftar teman NusaChat'
-          : 'Newly added to NusaChat buddy list',
+          ? 'Baru bergabung di daftar teman Buzz'
+          : 'Newly added to Buzz buddy list',
       cityTag: 'Nusantara',
       interestTag: 'Komunitas',
-      clientInfo: 'Tauri v2 Desktop • NusaChat',
+      clientInfo: 'Tauri v2 Desktop • Buzz',
       pingMs: 17,
       joinedYear: 2026,
       idleMinutes: 0,
@@ -1202,38 +1202,38 @@ export default function App() {
   };
 
   // =========================================================================
-  // CHAT, BUZZ & EPHEMERAL ROOM HANDLERS
+  // CHAT, COLEK & EPHEMERAL ROOM HANDLERS
   // =========================================================================
-  const handleTriggerBuzz = useCallback(() => {
-    if (buzzCooldown > 0) return;
+  const handleTriggerColek = useCallback(() => {
+    if (colekCooldown > 0) return;
 
     const targetLabel =
       activeTab.type === 'private'
         ? activeContact?.username || activeTab.title
         : activeRoom?.name || activeTab.title;
 
-    soundEngine.playBuzz();
-    setIsBuzzing(true);
-    setLastBuzzInfo({ sender: currentUser.username, target: targetLabel });
-    setBuzzCooldown(4);
+    soundEngine.playColek();
+    setIsDicolek(true);
+    setLastColekInfo({ sender: currentUser.username, target: targetLabel });
+    setColekCooldown(4);
 
     setTimeout(() => {
-      setIsBuzzing(false);
+      setIsDicolek(false);
     }, 450);
 
-    const buzzMsg: ChatMessage = {
-      id: `buzz-${Date.now()}`,
+    const colekMsg: ChatMessage = {
+      id: `colek-${Date.now()}`,
       targetId: activeTab.targetId,
       senderId: 'me',
       senderName: currentUser.username,
       content:
         lang === 'id'
-          ? `Anda mengirim BUZZ! kepada ${targetLabel}`
-          : `You sent a BUZZ! to ${targetLabel}`,
+          ? `Anda mencolek ${targetLabel}`
+          : `You sent a COLEK! to ${targetLabel}`,
       timestamp: formatNowTime(),
-      type: 'system-buzz',
+      type: 'system-colek',
     };
-    appendMessage(activeTab.targetId, buzzMsg);
+    appendMessage(activeTab.targetId, colekMsg);
 
     if (activeTab.type === 'private' && activeContact && !activeContact.isBlocked) {
       const targetId = activeTab.targetId;
@@ -1242,7 +1242,7 @@ export default function App() {
         setTypingByTarget((prev) => ({ ...prev, [targetId]: [] }));
         soundEngine.playMessagePop();
         appendMessage(targetId, {
-          id: `reply-buzz-${Date.now()}`,
+          id: `reply-colek-${Date.now()}`,
           targetId,
           senderId: activeContact.id,
           senderName: activeContact.username,
@@ -1257,7 +1257,7 @@ export default function App() {
       }, 1200);
     }
   }, [
-    buzzCooldown,
+    colekCooldown,
     activeTab,
     activeContact,
     activeRoom,
@@ -1274,8 +1274,8 @@ export default function App() {
       const cmd = parts[0].toLowerCase();
       const arg = parts.slice(1).join(' ').trim();
 
-      if (cmd === '/buzz') {
-        handleTriggerBuzz();
+      if (cmd === '/colek') {
+        handleTriggerColek();
         return;
       }
 
@@ -1886,9 +1886,9 @@ export default function App() {
                 rooms={rooms}
                 p2pTransfers={p2pTransfers}
                 typingUsers={typingByTarget[activeTab.targetId] || []}
-                isBuzzing={isBuzzing}
-                lastBuzzInfo={lastBuzzInfo}
-                buzzCooldown={buzzCooldown}
+                isDicolek={isDicolek}
+                lastColekInfo={lastColekInfo}
+                colekCooldown={colekCooldown}
                 showWatermark={showWatermark}
                 isRightPanelOpen={isRightPanelOpenDesktop}
                 pendingMention={pendingMention}
@@ -1912,7 +1912,7 @@ export default function App() {
                 onToggleViewMode={handleToggleViewMode}
                 onSendMessage={handleSendMessage}
                 onToggleReaction={handleToggleReaction}
-                onTriggerBuzz={handleTriggerBuzz}
+                onTriggerColek={handleTriggerColek}
                 onSendP2PFile={handleSendP2PFile}
                 onCancelP2P={handleCancelP2P}
                 onUserClick={handleUserClick}
@@ -1942,7 +1942,7 @@ export default function App() {
                 lang={lang}
                 onCloseDrawer={() => setIsRightDrawerOpenTablet(false)}
                 onUserClick={handleUserClick}
-                onTriggerBuzz={handleTriggerBuzz}
+                onTriggerColek={handleTriggerColek}
                 onTriggerP2PFile={() => handleSendP2PFile(SAMPLE_P2P_FILES[0])}
                 onCancelP2P={handleCancelP2P}
                 onSimulateRoomJoinLeave={handleSimulateRoomJoinLeave}
@@ -1973,9 +1973,9 @@ export default function App() {
               rooms={rooms}
               p2pTransfers={p2pTransfers}
               typingUsers={typingByTarget[activeTab.targetId] || []}
-              isBuzzing={isBuzzing}
-              lastBuzzInfo={lastBuzzInfo}
-              buzzCooldown={buzzCooldown}
+              isDicolek={isDicolek}
+              lastColekInfo={lastColekInfo}
+              colekCooldown={colekCooldown}
               showWatermark={showWatermark}
               isRightPanelOpen={isRightDrawerOpenTablet}
               pendingMention={pendingMention}
@@ -1999,7 +1999,7 @@ export default function App() {
               onToggleViewMode={handleToggleViewMode}
               onSendMessage={handleSendMessage}
               onToggleReaction={handleToggleReaction}
-              onTriggerBuzz={handleTriggerBuzz}
+              onTriggerColek={handleTriggerColek}
               onSendP2PFile={handleSendP2PFile}
               onCancelP2P={handleCancelP2P}
               onUserClick={handleUserClick}
@@ -2020,7 +2020,7 @@ export default function App() {
                 lang={lang}
                 onCloseDrawer={() => setIsRightDrawerOpenTablet(false)}
                 onUserClick={handleUserClick}
-                onTriggerBuzz={handleTriggerBuzz}
+                onTriggerColek={handleTriggerColek}
                 onTriggerP2PFile={() => handleSendP2PFile(SAMPLE_P2P_FILES[0])}
                 onCancelP2P={handleCancelP2P}
                 onSimulateRoomJoinLeave={handleSimulateRoomJoinLeave}
@@ -2038,7 +2038,7 @@ export default function App() {
             <header className="px-4 py-2.5 bg-white dark:bg-[#111827] border-b border-[#E2E8F0] dark:border-[#1F2937] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
-                  NusaChat
+                  Buzz
                 </span>
                 <span className="text-xs text-[#64748B] dark:text-[#94A3B8]">·</span>
                 <span className="text-xs font-mono text-[#10B981]">● {currentPingMs}ms</span>

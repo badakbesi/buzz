@@ -1,4 +1,4 @@
-//! Pesan ruang dan pribadi, riwayat, reaksi, ubah/hapus, buzz, tanda baca, dan notifikasi (protokol bagian 7 dan 9,
+//! Pesan ruang dan pribadi, riwayat, reaksi, ubah/hapus, colek, tanda baca, dan notifikasi (protokol bagian 7 dan 9,
 //! Q202c2). Semua pesan disimpan di server (keputusan NK4). Tamu hanya bisa mengobrol di ruang.
 
 use serde_json::{Value, json};
@@ -64,7 +64,7 @@ fn judul(jenis: &str) -> &'static str {
     match jenis {
         "pm" => "Pesan pribadi",
         "mention" => "Disebut di ruang",
-        "buzz" => "Buzz",
+        "colek" => "Colek",
         "reaksi" => "Reaksi",
         "teman" => "Permintaan pertemanan",
         _ => "Pemberitahuan",
@@ -205,7 +205,7 @@ impl Sambungan {
         }
     }
 
-    /// Pesan pribadi atau buzz dari `saya` ke `dia` boleh: tidak ada yang memblokir.
+    /// Pesan pribadi atau colek dari `saya` ke `dia` boleh: tidak ada yang memblokir.
     fn pribadi_boleh(&self, re: &Value, saya: i64, dia: &Profil) -> bool {
         match (
             self.app.db.diblokir(dia.id, saya),
@@ -580,12 +580,12 @@ impl Sambungan {
         }
     }
 
-    pub fn op_buzz(&mut self, re: &Value, m: &Peta) {
+    pub fn op_colek(&mut self, re: &Value, m: &Peta) {
         let Some(saya) = self.profil() else {
             return self.galat(re.clone(), "belum_masuk", "masuk dulu");
         };
         if saya.tamu {
-            return self.galat(re.clone(), "dilarang", "tamu tidak bisa mengirim buzz");
+            return self.galat(re.clone(), "dilarang", "tamu tidak bisa mencolek");
         }
         if !self.ember_obrolan.ambil() {
             return self.galat(
@@ -600,11 +600,11 @@ impl Sambungan {
         if !self.pribadi_boleh(re, saya.id, &dia) {
             return;
         }
-        if !self.app.ruangan.buzz_boleh(saya.id, dia.id) {
+        if !self.app.ruangan.colek_boleh(saya.id, dia.id) {
             return self.galat(
                 re.clone(),
                 "terlalu_cepat",
-                "buzz ke orang yang sama paling banyak sekali per 10 detik",
+                "colek ke orang yang sama paling banyak sekali per 10 detik",
             );
         }
         let baru = PesanBaru {
@@ -612,7 +612,7 @@ impl Sambungan {
             dari: Some(saya.id),
             dari_handle: &saya.handle,
             ke: Some(dia.id),
-            jenis: "buzz",
+            jenis: "colek",
             teks: "",
             balas_ke: None,
             waktu: akun::sekarang_ms(),
@@ -623,11 +623,11 @@ impl Sambungan {
         };
         let v = pesan_json(&self.app, &p);
         self.siarkan(&p, &json!({ "ev": "pesan", "pesan": v }));
-        let isi = format!("@{} mengirim buzz", saya.handle);
+        let isi = format!("@{} mencolek Anda", saya.handle);
         notif(
             &self.app,
             dia.id,
-            "buzz",
+            "colek",
             &isi,
             "pribadi",
             &saya.handle,

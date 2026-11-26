@@ -1,20 +1,12 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Buzz: antarmuka
 
-# Run and deploy your AI Studio app
+Antarmuka Buzz (React 19, Vite 8, Tailwind 4, TypeScript), awalnya dibuat dengan Google AI Studio. Disajikan oleh `buzz-server`
+(folder `../server`); lihat README di akar repo.
 
-This contains everything you need to run your app locally.
-
-View your app in AI Studio: https://ai.studio/apps/03ac990c-0f92-43c3-9a2b-c64b7c462b5d
-
-## Run Locally
-
-**Prerequisites:**  Node.js
-
-
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+```bash
+npm ci
+npm run lint     # tsc --noEmit
+npm test         # uji logika sesi
+npm run build    # hasil di dist/, disajikan buzz-server
+npm run dev      # mode pengembangan di http://localhost:3000 (data tiruan)
+```

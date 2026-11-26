@@ -202,7 +202,7 @@ export const BuddySidebar: React.FC<BuddySidebarProps> = ({
 
   const handleSaveStatusMsg = () => {
     const trimmed = draftStatusMsg.trim();
-    onChangeStatusMessage(trimmed || 'Available on NusaChat');
+    onChangeStatusMessage(trimmed || 'Available on Buzz');
     setIsEditingStatusMsg(false);
   };
 

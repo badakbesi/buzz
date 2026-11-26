@@ -88,7 +88,7 @@ export function computeGroupStats(
 
 export function parseSlashCommand(input: string): {
   isCommand: boolean;
-  command?: 'buzz' | 'clear' | 'me' | 'slap' | 'whois' | 'call' | 'unknown';
+  command?: 'colek' | 'clear' | 'me' | 'slap' | 'whois' | 'call' | 'unknown';
   argument: string;
 } {
   const trimmed = input.trim();
@@ -100,7 +100,7 @@ export function parseSlashCommand(input: string): {
   const argument = parts.slice(1).join(' ').trim();
 
   if (
-    rawCmd === 'buzz' ||
+    rawCmd === 'colek' ||
     rawCmd === 'clear' ||
     rawCmd === 'me' ||
     rawCmd === 'slap' ||
