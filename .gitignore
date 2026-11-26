@@ -1,0 +1,10 @@
+# NusaChat (Q202b)
+node_modules/
+frontend/dist/
+# Artefak Google AI Studio (tangkapan layar desain); berkasnya tetap di folder, tidak masuk repo.
+frontend/.aistudio/
+/data/
+/server/target/
+*.log
+.env*
+!.env.example

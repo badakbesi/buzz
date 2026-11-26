@@ -1,0 +1,24 @@
+[package]
+name = "nusachat-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+description = "Server NusaChat: antarmuka web + WebSocket /ws (protokol docs/protokol-v0.1.md), data SQLite"
+
+# Q202b (RENCANA_NUSACHAT, NK1 server Rust). Versi mengikuti Cargo.lock lab Zevrigo bila paketnya sudah dipakai di sana
+# (axum 0.8.9, tokio 1.54.1, tower-http 0.6.11, argon2 0.5.3, getrandom 0.3.4, sha2 0.10.9, serde 1.0.229, serde_json 1.0.154,
+# futures-util 0.3.34, tracing 0.1.44). Baru untuk NusaChat: rusqlite (SQLite tertanam, `bundled`) dan fitur `ws` axum.
+[dependencies]
+argon2 = "0.5.3"
+axum = { version = "0.8.9", features = ["ws"] }
+futures-util = { version = "0.3.34", features = ["sink"] }
+getrandom = "0.3.4"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10.9"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tower-http = { version = "0.6.11", features = ["fs"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3"
