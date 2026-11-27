@@ -189,7 +189,7 @@ export const TRANSLATIONS = {
 
     // Input Bar & Colek
     p2pDirectHeader: 'P2P Direct File Drop',
-    p2pZeroServerBadge: 'P2P Langsung • Nol Penyimpanan Server',
+    p2pZeroServerBadge: 'P2P Langsung • Berkas tidak lewat server',
     chooseDeviceFile: 'Pilih Berkas dari Perangkat...',
     simulateInstantFile: 'Atau simulasi kirim berkas P2P instan:',
     classicEmoticons: 'Emotikon Klasik',
@@ -480,7 +480,7 @@ export const TRANSLATIONS = {
 
     // Input Bar & Colek
     p2pDirectHeader: 'P2P Direct File Drop',
-    p2pZeroServerBadge: 'Direct P2P • Zero Server Storage',
+    p2pZeroServerBadge: 'Direct P2P • Files never pass through the server',
     chooseDeviceFile: 'Select File from Device...',
     simulateInstantFile: 'Or simulate an instant P2P file transfer:',
     classicEmoticons: 'Classic Emoticons',

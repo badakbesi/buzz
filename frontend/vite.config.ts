@@ -17,6 +17,11 @@ export default defineConfig(() => {
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      // Q202c3a: `npm run dev` meneruskan /ws dan /api ke buzz-server lokal (port 28900).
+      proxy: {
+        '/ws': { target: 'ws://127.0.0.1:28900', ws: true },
+        '/api': 'http://127.0.0.1:28900',
+      },
     },
   };
 });

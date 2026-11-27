@@ -473,7 +473,7 @@ export const INITIAL_P2P_TRANSFERS: P2PTransfer[] = [
     peerId: 'u-dimas',
     peerName: 'Dimas_Jkt',
     timestamp: '16:43',
-    protocol: 'Rust QUIC P2P • Nol Penyimpanan Server',
+    protocol: 'Rust QUIC P2P • Berkas tidak lewat server',
   },
 ];
 

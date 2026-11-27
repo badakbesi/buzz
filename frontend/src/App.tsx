@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Users,
   MessageSquare,
@@ -41,6 +41,7 @@ import {
   ReactionKey,
   AppNotification,
   MessageReplyRef,
+  MessageReactions,
 } from './types';
 import {
   CURRENT_USER,
@@ -62,7 +63,9 @@ import { UserPopover } from './components/UserPopover';
 import { ProfileModal } from './components/ProfileModal';
 import { EntryScreen } from './components/EntryScreen';
 import { BlocklistModal } from './components/BlocklistModal';
-import { AuthGateScreen, AuthSuccessPayload } from './components/AuthGateScreen';
+import { AuthGateScreen, AuthSuccessPayload, PermintaanMasuk } from './components/AuthGateScreen';
+import { Klien, alamatWs, ambilToken, hapusToken, simpanToken, type Jawaban, type Peristiwa } from './server/klien';
+import * as peta from './server/peta';
 import { IncomingCallModal } from './components/IncomingCallModal';
 import { FloatingPiPCall } from './components/FloatingPiPCall';
 import {
@@ -82,6 +85,24 @@ import {
   markNotificationsReadByTarget,
   applyStreamViewModeToTabs,
 } from './utils/sessionLogic';
+
+/** Mode tiruan (`?demo`): data contoh lama tanpa server. Selain itu Buzz memakai buzz-server (Q202c3a). */
+const MODE_DEMO = (() => {
+  try {
+    return new URLSearchParams(window.location.search).has('demo');
+  } catch {
+    return false;
+  }
+})();
+
+const TAB_KOSONG: ChatTab = {
+  id: 'tab-kosong',
+  type: 'room',
+  targetId: '',
+  title: '',
+  unreadCount: 0,
+  viewMode: 'irc',
+};
 
 const formatNowTime = (): string => {
   const now = new Date();
@@ -248,7 +269,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      return params.get('autostart') === '1';
+      return MODE_DEMO && params.get('autostart') === '1';
     } catch {
       return false;
     }
@@ -260,20 +281,24 @@ export default function App() {
     ...CURRENT_USER,
     accountType: 'registered',
   });
-  const [contacts, setContacts] = useState<Contact[]>(INITIAL_CONTACTS);
-  const [buddyRequests, setBuddyRequests] = useState<BuddyRequest[]>(INITIAL_BUDDY_REQUESTS);
-  const [rooms, setRooms] = useState<PublicRoom[]>(INITIAL_ROOMS);
+  const [contacts, setContacts] = useState<Contact[]>(MODE_DEMO ? INITIAL_CONTACTS : []);
+  const [buddyRequests, setBuddyRequests] = useState<BuddyRequest[]>(
+    MODE_DEMO ? INITIAL_BUDDY_REQUESTS : []
+  );
+  const [rooms, setRooms] = useState<PublicRoom[]>(MODE_DEMO ? INITIAL_ROOMS : []);
   const [messagesByTarget, setMessagesByTarget] =
-    useState<Record<string, ChatMessage[]>>(INITIAL_MESSAGES);
-  const [p2pTransfers, setP2PTransfers] = useState<P2PTransfer[]>(INITIAL_P2P_TRANSFERS);
+    useState<Record<string, ChatMessage[]>>(MODE_DEMO ? INITIAL_MESSAGES : {});
+  const [p2pTransfers, setP2PTransfers] = useState<P2PTransfer[]>(
+    MODE_DEMO ? INITIAL_P2P_TRANSFERS : []
+  );
 
   // Voice & Video Call (Private 1-on-1 & Group Lounge) state
   const [activeCall, setActiveCall] = useState<ActiveCallSession | null>(null);
   const [incomingCallOffer, setIncomingCallOffer] = useState<IncomingCallOffer | null>(null);
 
   // Navigation & Tabs state
-  const [tabs, setTabs] = useState<ChatTab[]>(INITIAL_TABS);
-  const [activeTabId, setActiveTabId] = useState<string>(INITIAL_TABS[0].id);
+  const [tabs, setTabs] = useState<ChatTab[]>(MODE_DEMO ? INITIAL_TABS : []);
+  const [activeTabId, setActiveTabId] = useState<string>(MODE_DEMO ? INITIAL_TABS[0].id : '');
   const [sidebarSection, setSidebarSection] = useState<SidebarSection>('contacts');
   const [isCenterCatalogOpen, setIsCenterCatalogOpen] = useState<boolean>(false);
 
@@ -314,7 +339,7 @@ export default function App() {
 
   // Real-time Notifications & Floating Toast state
   const [notifications, setNotifications] =
-    useState<AppNotification[]>(INITIAL_NOTIFICATIONS);
+    useState<AppNotification[]>(MODE_DEMO ? INITIAL_NOTIFICATIONS : []);
   const [activeToasts, setActiveToasts] = useState<AppNotification[]>([]);
   const [isNotificationModalOpen, setIsNotificationModalOpen] = useState<boolean>(false);
   const [dndMuteToast, setDndMuteToast] = useState<boolean>(false);
@@ -324,7 +349,7 @@ export default function App() {
   const [mobileDraftStatus, setMobileDraftStatus] = useState<string>(currentUser.statusMessage);
   const [isEditingMobileStatus, setIsEditingMobileStatus] = useState<boolean>(false);
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
+  const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0] || TAB_KOSONG;
   const activeMessages = messagesByTarget[activeTab.targetId] || [];
   const activeRoom =
     activeTab.type === 'room' ? rooms.find((r) => r.id === activeTab.targetId) : undefined;
@@ -397,6 +422,7 @@ export default function App() {
 
   // Periodic subtle typing indicator simulation on active tab
   useEffect(() => {
+    if (!MODE_DEMO) return;
     const interval = setInterval(() => {
       if (Math.random() < 0.28) {
         const targetId = activeTab.targetId;
@@ -574,6 +600,7 @@ export default function App() {
   );
 
   const handleSimulateIncomingNotification = useCallback(() => {
+    if (!MODE_DEMO) return;
     const samples: Omit<AppNotification, 'id' | 'timestamp' | 'read'>[] = [
       {
         type: 'mention',
@@ -665,6 +692,11 @@ export default function App() {
   // =========================================================================
   const handleStartPrivateCall = useCallback(
     (contact: Contact, withVideo: boolean) => {
+      if (!MODE_DEMO) {
+        openOrFocusTab('private', contact.id, contact.username);
+        belumTersedia(contact.id, 'panggilan');
+        return;
+      }
       openOrFocusTab('private', contact.id, contact.username);
       soundEngine.playCallConnect();
 
@@ -707,6 +739,7 @@ export default function App() {
   );
 
   const handleSimulateIncomingCall = useCallback((contact?: Contact) => {
+    if (!MODE_DEMO) return;
     const caller =
       contact ||
       contacts.find((c) => c.id === 'u-budi') ||
@@ -764,6 +797,10 @@ export default function App() {
 
   const handleJoinRoomVoiceLounge = useCallback(
     (room: PublicRoom, withVideo: boolean) => {
+      if (!MODE_DEMO) {
+        belumTersedia(room.id, 'panggilan');
+        return;
+      }
       openOrFocusTab('room', room.id, room.name);
       soundEngine.playCallConnect();
 
@@ -932,6 +969,10 @@ export default function App() {
     const idx = tabs.findIndex((t) => t.id === tabId);
     const nextTabs = tabs.filter((t) => t.id !== tabId);
     setTabs(nextTabs);
+    if (!MODE_DEMO) {
+      const ditutup = tabs.find((t) => t.id === tabId);
+      if (ditutup?.type === 'room') keluarRuangServer(ditutup.targetId);
+    }
     if (activeTabId === tabId) {
       const nextActive = nextTabs[Math.max(0, idx - 1)];
       setActiveTabId(nextActive.id);
@@ -948,6 +989,10 @@ export default function App() {
 
   const handleToggleReaction = useCallback(
     (messageId: string, reactionKey: ReactionKey) => {
+      if (!MODE_DEMO) {
+        void reaksiServer(messageId, reactionKey);
+        return;
+      }
       const targetId = activeTab.targetId;
       let didAdd = false;
       setMessagesByTarget((prev) => {
@@ -1206,6 +1251,10 @@ export default function App() {
   // =========================================================================
   const handleTriggerColek = useCallback(() => {
     if (colekCooldown > 0) return;
+    if (!MODE_DEMO) {
+      void colekServer();
+      return;
+    }
 
     const targetLabel =
       activeTab.type === 'private'
@@ -1267,6 +1316,10 @@ export default function App() {
   ]);
 
   const handleSendMessage = (rawContent: string, replyTo?: MessageReplyRef) => {
+    if (!MODE_DEMO) {
+      void kirimServer(rawContent, replyTo);
+      return;
+    }
     const targetId = activeTab.targetId;
 
     if (rawContent.startsWith('/')) {
@@ -1458,6 +1511,10 @@ export default function App() {
     bytes: number;
     type: string;
   }) => {
+    if (!MODE_DEMO) {
+      belumTersedia(activeTab.targetId, 'berkas');
+      return;
+    }
     const peerName =
       activeTab.type === 'private'
         ? activeContact?.username || 'Budi_Sby'
@@ -1505,6 +1562,7 @@ export default function App() {
   };
 
   const handleSimulateRoomJoinLeave = () => {
+    if (!MODE_DEMO) return;
     if (!activeRoom) return;
     soundEngine.playRoomEvent();
 
@@ -1572,6 +1630,10 @@ export default function App() {
     motd: string;
     password?: string;
   }) => {
+    if (!MODE_DEMO) {
+      void buatRuangServer(roomData);
+      return;
+    }
     const formattedName = roomData.name.startsWith('#')
       ? roomData.name.replace(/\s+/g, '-')
       : `#${roomData.name.replace(/\s+/g, '-')}`;
@@ -1697,6 +1759,10 @@ export default function App() {
   };
 
   const handleConfirmLogout = () => {
+    if (!MODE_DEMO) {
+      void keluarServer();
+      return;
+    }
     if (currentUser.accountType === 'guest') {
       setContacts(INITIAL_CONTACTS);
       setBuddyRequests(INITIAL_BUDDY_REQUESTS);
@@ -1711,7 +1777,594 @@ export default function App() {
     setIsAuthenticated(false);
   };
 
+  // =========================================================================
+  // MODE SERVER (Q202c3a): buzz-server lewat WebSocket (server/klien.ts, server/peta.ts). `?demo` = data tiruan lama.
+  // Fungsi di bawah dipanggil dari handler di atas; keadaan terbaru dibaca lewat ref agar tidak basi.
+  // =========================================================================
+  const klienRef = useRef<Klien | null>(null);
+  const sayaRef = useRef<string>('');
+  const tamuRef = useRef<boolean>(false);
+  const masukRef = useRef<boolean>(false);
+  const ruangMasukRef = useRef<Set<string>>(new Set());
+  const riwayatRef = useRef<Set<string>>(new Set());
+  const langRef = useRef<Language>(lang);
+  langRef.current = lang;
+  const activeTabRef = useRef<ChatTab>(activeTab);
+  activeTabRef.current = activeTab;
+  const roomsRef = useRef<PublicRoom[]>(rooms);
+  roomsRef.current = rooms;
+  const kontakRef = useRef<Contact[]>(contacts);
+  kontakRef.current = contacts;
+  const pesanRef = useRef<Record<string, ChatMessage[]>>(messagesByTarget);
+  pesanRef.current = messagesByTarget;
+  const [sambungan, setSambungan] = useState<'menyambung' | 'tersambung' | 'terputus'>('terputus');
+  const [sesiSiap, setSesiSiap] = useState<boolean>(MODE_DEMO);
+
+  const id = () => langRef.current === 'id';
+
+  const catatanLokal = (targetId: string, isi: string) => {
+    if (!targetId) return;
+    appendMessage(targetId, {
+      id: `lokal-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      targetId,
+      senderId: 'system',
+      senderName: 'Buzz',
+      content: isi,
+      timestamp: formatNowTime(),
+      type: 'system-action',
+    });
+  };
+
+  const belumTersedia = (targetId: string, apa: 'panggilan' | 'berkas') =>
+    catatanLokal(
+      targetId,
+      id()
+        ? apa === 'panggilan'
+          ? 'Panggilan suara/video belum tersedia di server Buzz v0.1 (menyusul Q202d-e).'
+          : 'Kirim berkas P2P belum tersedia di server Buzz v0.1 (menyusul Q202d).'
+        : apa === 'panggilan'
+          ? 'Voice/video calls are not available on Buzz server v0.1 yet (coming in Q202d-e).'
+          : 'P2P file transfer is not available on Buzz server v0.1 yet (coming in Q202d).'
+    );
+
+  const handleLawan = (targetId: string): string =>
+    kontakRef.current.find((c) => c.id === targetId)?.username ||
+    tabs.find((t) => t.targetId === targetId)?.title ||
+    '';
+
+  const ubahSemuaPesan = (f: (m: ChatMessage) => ChatMessage) =>
+    setMessagesByTarget((prev) => {
+      const hasil: Record<string, ChatMessage[]> = {};
+      for (const [k, v] of Object.entries(prev)) hasil[k] = v.map(f);
+      return hasil;
+    });
+
+  const ubahReaksi = (mid: string, siapa: string, kunci: ReactionKey, nyala: boolean) =>
+    ubahSemuaPesan((m) => {
+      if (m.id !== mid) return m;
+      const r: MessageReactions = { ...(m.reactions || {}) };
+      const daftar = (r[kunci] || []).filter((x) => x !== siapa);
+      if (nyala) daftar.push(siapa);
+      if (daftar.length > 0) r[kunci] = daftar;
+      else delete r[kunci];
+      return { ...m, reactions: Object.keys(r).length > 0 ? r : undefined };
+    });
+
+  /** Pesan dari server (jawaban `kirim` atau peristiwa `pesan`) masuk ke layar. */
+  const terimaPesan = (ps: peta.PesanSrv, dariSaya = false) => {
+    const saya = sayaRef.current;
+    const m = peta.kePesan(ps, saya, langRef.current);
+    const target = m.targetId;
+    setMessagesByTarget((prev) => ({ ...prev, [target]: peta.sisipPesan(prev[target] || [], [m]) }));
+    const masukDariOrang = !dariSaya && m.senderId !== 'me';
+    const aktif = activeTabRef.current.targetId === target;
+    if (ps.ruang === null) {
+      const lawan = peta.samaHandle(ps.dari, saya) ? ps.ke || '' : ps.dari;
+      setContacts((prev) =>
+        prev.some((c) => c.id === target)
+          ? prev
+          : [...prev, peta.keKontak({ handle: lawan, status: 'online' }, { teman: false })]
+      );
+      if (masukDariOrang) {
+        setTabs((prev) => {
+          if (prev.some((t) => t.targetId === target)) {
+            return aktif ? prev : prev.map((t) => (t.targetId === target ? { ...t, unreadCount: t.unreadCount + 1 } : t));
+          }
+          return [
+            ...prev,
+            { id: `tab-private-${target}`, type: 'private', targetId: target, title: lawan, unreadCount: 1, viewMode: 'bubble' },
+          ];
+        });
+        if (aktif) void klienRef.current?.minta('baca', { user: lawan });
+      }
+    } else if (masukDariOrang && !aktif) {
+      setTabs((prev) => prev.map((t) => (t.targetId === target ? { ...t, unreadCount: t.unreadCount + 1 } : t)));
+    }
+    if (masukDariOrang) {
+      if (ps.jenis === 'colek') {
+        soundEngine.playColek();
+        setIsDicolek(true);
+        setLastColekInfo({ sender: ps.dari, target: saya });
+        setTimeout(() => setIsDicolek(false), 450);
+      } else if (ps.jenis === 'teks' || ps.jenis === 'aksi') {
+        soundEngine.playMessagePop();
+      }
+    }
+  };
+
+  const olahPeristiwa = (e: Peristiwa) => {
+    if (!masukRef.current) return;
+    const saya = sayaRef.current;
+    switch (e.ev) {
+      case 'pesan':
+        terimaPesan(e.pesan as peta.PesanSrv);
+        break;
+      case 'pesan_ubah': {
+        const m = peta.kePesan(e.pesan as peta.PesanSrv, saya, langRef.current);
+        setMessagesByTarget((prev) => ({ ...prev, [m.targetId]: peta.sisipPesan(prev[m.targetId] || [], [m]) }));
+        break;
+      }
+      case 'pesan_hapus': {
+        const mid = peta.idPesan(e.pesan);
+        const isi = id() ? `🗑 Pesan dihapus oleh @${e.oleh}` : `🗑 Message deleted by @${e.oleh}`;
+        ubahSemuaPesan((m) =>
+          m.id === mid ? { ...m, type: 'system-action', content: isi, reactions: undefined, replyTo: undefined } : m
+        );
+        break;
+      }
+      case 'reaksi':
+        ubahReaksi(peta.idPesan(e.pesan), peta.samaHandle(e.user, saya) ? 'me' : e.user, e.kunci as ReactionKey, !!e.nyala);
+        break;
+      case 'ruang_gabung': {
+        const rid = peta.idRuang(e.ruang);
+        const p = e.penghuni as peta.PenghuniSrv;
+        const mid = peta.idAnggota(p.handle, saya);
+        setRooms((prev) =>
+          prev.map((r) =>
+            r.id === rid && !r.memberIds.includes(mid)
+              ? { ...r, memberIds: [...r.memberIds, mid], onlineCount: r.onlineCount + 1 }
+              : r
+          )
+        );
+        if (mid !== 'me') setContacts((prev) => peta.gabungKontak(prev, [peta.kontakPenghuni(p, rid)]));
+        break;
+      }
+      case 'ruang_pergi': {
+        const rid = peta.idRuang(e.ruang);
+        const mid = peta.idAnggota(e.user, saya);
+        setRooms((prev) =>
+          prev.map((r) =>
+            r.id === rid && r.memberIds.includes(mid)
+              ? { ...r, memberIds: r.memberIds.filter((x) => x !== mid), onlineCount: Math.max(0, r.onlineCount - 1) }
+              : r
+          )
+        );
+        break;
+      }
+      case 'ruang_berubah': {
+        const baru = peta.keRuang(e.ruang as peta.RuangSrv);
+        setRooms((prev) => prev.map((r) => (r.id === baru.id ? { ...baru, memberIds: r.memberIds } : r)));
+        break;
+      }
+      case 'ruang_peran': {
+        const rid = peta.idRuang(e.ruang);
+        const peran: 'mod' | 'member' = e.peran === 'mod' || e.peran === 'pemilik' || e.peran === 'admin' ? 'mod' : 'member';
+        if (peta.samaHandle(e.user, saya)) {
+          setCurrentUser((prev) => ({ ...prev, roomRoles: { ...(prev.roomRoles || {}), [rid]: peran } }));
+        } else {
+          const cid = peta.idKontak(e.user);
+          setContacts((prev) =>
+            prev.map((c) => (c.id === cid ? { ...c, roomRoles: { ...(c.roomRoles || {}), [rid]: peran } } : c))
+          );
+        }
+        break;
+      }
+      case 'ruang_dikick': {
+        const rid = peta.idRuang(e.ruang);
+        ruangMasukRef.current.delete(rid);
+        setRooms((prev) => prev.map((r) => (r.id === rid ? { ...r, memberIds: r.memberIds.filter((x) => x !== 'me') } : r)));
+        const alasan = e.alasan ? ` (${e.alasan})` : '';
+        catatanLokal(
+          rid,
+          id()
+            ? `⛔ Anda ${e.ban ? 'dilarang masuk' : 'dikeluarkan'} dari ${e.nama} oleh @${e.oleh}${alasan}`
+            : `⛔ You were ${e.ban ? 'banned' : 'kicked'} from ${e.nama} by @${e.oleh}${alasan}`
+        );
+        break;
+      }
+      case 'hadir': {
+        const cid = peta.idKontak(e.user);
+        setContacts((prev) =>
+          prev.map((c) =>
+            c.id === cid
+              ? { ...c, status: peta.statusDari(e.status), statusMessage: e.pesan_status ?? c.statusMessage, idleMinutes: e.idle_menit ?? 0 }
+              : c
+          )
+        );
+        break;
+      }
+      case 'profil': {
+        const cid = peta.idKontak(e.user);
+        setContacts((prev) =>
+          prev.map((c) =>
+            c.id === cid
+              ? { ...c, displayName: e.nama || c.displayName, cityTag: e.kota ?? c.cityTag, interestTag: e.minat ?? c.interestTag, statusMessage: e.pesan_status ?? c.statusMessage }
+              : c
+          )
+        );
+        break;
+      }
+      default:
+        // teman_*, notif, sesi_dicabut: Q202c3b
+        break;
+    }
+  };
+
+  /** Masuk ruang di server. Hasil null bila berhasil, selain itu jawaban galat server. */
+  const masukRuangServer = async (room: PublicRoom, sandi: string, fokus: boolean): Promise<Jawaban | null> => {
+    const k = klienRef.current;
+    const n = peta.angkaDari(room.id, 'r');
+    if (!k || n === null) return { ok: false, galat: 'tidak_ada', pesan: 'ruang tidak dikenal' };
+    const j = await k.minta('ruang_masuk', { ruang: n, sandi });
+    if (!j.ok) return j;
+    const saya = sayaRef.current;
+    const r = peta.keRuang(j.ruang as peta.RuangSrv);
+    const penghuni = j.penghuni as peta.PenghuniSrv[];
+    r.memberIds = penghuni.map((p) => peta.idAnggota(p.handle, saya));
+    setRooms((prev) => (prev.some((x) => x.id === r.id) ? prev.map((x) => (x.id === r.id ? r : x)) : [...prev, r]));
+    setContacts((prev) =>
+      peta.gabungKontak(
+        prev,
+        penghuni.filter((p) => !peta.samaHandle(p.handle, saya)).map((p) => peta.kontakPenghuni(p, r.id))
+      )
+    );
+    const peranSaya: 'mod' | 'member' = j.peran === 'mod' || j.peran === 'pemilik' || j.peran === 'admin' ? 'mod' : 'member';
+    setCurrentUser((prev) => ({ ...prev, roomRoles: { ...(prev.roomRoles || {}), [r.id]: peranSaya } }));
+    const riwayat = (j.riwayat as peta.PesanSrv[]).map((p) => peta.kePesan(p, saya, langRef.current));
+    setMessagesByTarget((prev) => ({ ...prev, [r.id]: peta.sisipPesan(prev[r.id] || [], riwayat) }));
+    ruangMasukRef.current.add(r.id);
+    if (fokus) openOrFocusTab('room', r.id, r.name);
+    return null;
+  };
+
+  const pilihRuang = (room: PublicRoom) => {
+    if (MODE_DEMO || ruangMasukRef.current.has(room.id)) {
+      openOrFocusTab('room', room.id, room.name);
+      return;
+    }
+    void (async () => {
+      let j = await masukRuangServer(room, '', true);
+      if (j && j.galat === 'terkunci') {
+        const sandi = window.prompt(id() ? `Sandi ruang ${room.name}:` : `Password for ${room.name}:`);
+        if (!sandi) return;
+        j = await masukRuangServer(room, sandi, true);
+      }
+      if (j) window.alert(j.pesan || j.galat || 'gagal masuk ruang');
+    })();
+  };
+
+  const keluarRuangServer = (rid: string) => {
+    const k = klienRef.current;
+    const n = peta.angkaDari(rid, 'r');
+    if (!k || n === null || !ruangMasukRef.current.has(rid)) return;
+    ruangMasukRef.current.delete(rid);
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === rid
+          ? { ...r, memberIds: r.memberIds.filter((x) => x !== 'me'), onlineCount: Math.max(0, r.onlineCount - 1) }
+          : r
+      )
+    );
+    void k.minta('ruang_keluar', { ruang: n });
+  };
+
+  const buatRuangServer = async (d: { name: string; category: RoomCategory; topic: string; password?: string }) => {
+    const k = klienRef.current;
+    if (!k) return;
+    const j = await k.minta('ruang_buat', {
+      nama: d.name.trim().replace(/\s+/g, '-'),
+      kategori: d.category,
+      topik: d.topic,
+      sandi: d.password || '',
+      sementara: true,
+    });
+    if (!j.ok) {
+      window.alert(j.pesan || j.galat || 'gagal membuat ruang');
+      return;
+    }
+    const r = peta.keRuang(j.ruang as peta.RuangSrv);
+    setRooms((prev) => [...prev.filter((x) => x.id !== r.id), r]);
+    const g = await masukRuangServer(r, d.password || '', true);
+    if (g) window.alert(g.pesan || g.galat || 'gagal masuk ruang');
+  };
+
+  const kirimServer = async (raw: string, replyTo?: MessageReplyRef) => {
+    const k = klienRef.current;
+    const tab = activeTabRef.current;
+    const isi = raw.trim();
+    if (!k || !tab.targetId || !isi) return;
+    let teks = isi;
+    let jenis = 'teks';
+    if (isi.startsWith('/')) {
+      const [cmd0, ...sisa] = isi.split(/\s+/);
+      const cmd = cmd0.toLowerCase();
+      const arg = sisa.join(' ').trim();
+      if (cmd === '/colek') {
+        void colekServer();
+        return;
+      }
+      if (cmd === '/clear') {
+        setMessagesByTarget((prev) => ({ ...prev, [tab.targetId]: [] }));
+        return;
+      }
+      if (cmd === '/me' && arg) {
+        jenis = 'aksi';
+        teks = arg;
+      } else if (cmd === '/slap') {
+        jenis = 'aksi';
+        const siapa = arg || (id() ? 'seseorang' : 'someone');
+        teks = id()
+          ? `menepuk bahu ${siapa} dengan ikan trout besar khas mIRC! 🐟`
+          : `slaps ${siapa} around a bit with a large mIRC trout! 🐟`;
+      } else {
+        catatanLokal(tab.targetId, id() ? `Perintah ${cmd} belum tersedia di Buzz v0.1.` : `Command ${cmd} is not available in Buzz v0.1 yet.`);
+        return;
+      }
+    }
+    const tujuan =
+      tab.type === 'room'
+        ? { ke: 'ruang', id: peta.angkaDari(tab.targetId, 'r') }
+        : { ke: 'pribadi', user: handleLawan(tab.targetId) };
+    const balas = replyTo ? peta.angkaDari(replyTo.id, 'm') : null;
+    const j = await k.minta('kirim', { tujuan, teks, jenis, ...(balas !== null ? { balas_ke: balas } : {}) });
+    if (!j.ok) {
+      catatanLokal(tab.targetId, `⚠ ${j.pesan || j.galat}`);
+      return;
+    }
+    soundEngine.playMessagePop();
+    terimaPesan(j.pesan as peta.PesanSrv, true);
+  };
+
+  const reaksiServer = async (messageId: string, kunci: ReactionKey) => {
+    const k = klienRef.current;
+    const n = peta.angkaDari(messageId, 'm');
+    const target = activeTabRef.current.targetId;
+    if (!k || n === null) return;
+    const msg = (pesanRef.current[target] || []).find((m) => m.id === messageId);
+    const nyala = !(msg?.reactions?.[kunci] || []).includes('me');
+    const j = await k.minta('reaksi', { pesan: n, kunci, nyala });
+    if (!j.ok) {
+      catatanLokal(target, `⚠ ${j.pesan || j.galat}`);
+      return;
+    }
+    ubahReaksi(messageId, 'me', kunci, nyala);
+    if (nyala) soundEngine.playMessagePop();
+  };
+
+  const colekServer = async () => {
+    const k = klienRef.current;
+    const tab = activeTabRef.current;
+    if (!k || !tab.targetId) return;
+    if (tab.type !== 'private') {
+      catatanLokal(
+        tab.targetId,
+        id() ? 'Colek ditujukan ke satu orang: buka obrolan pribadinya dulu.' : 'Nudges go to one person: open a private chat first.'
+      );
+      return;
+    }
+    const user = handleLawan(tab.targetId);
+    const j = await k.minta('colek', { user });
+    if (!j.ok) {
+      catatanLokal(tab.targetId, `⚠ ${j.pesan || j.galat}`);
+      return;
+    }
+    soundEngine.playColek();
+    setIsDicolek(true);
+    setLastColekInfo({ sender: sayaRef.current, target: user });
+    setColekCooldown(10);
+    setTimeout(() => setIsDicolek(false), 450);
+    terimaPesan(j.pesan as peta.PesanSrv, true);
+  };
+
+  /** Keluar dari tampilan (tanpa menghubungi server). */
+  const keluarLokal = () => {
+    masukRef.current = false;
+    sayaRef.current = '';
+    tamuRef.current = false;
+    ruangMasukRef.current = new Set();
+    riwayatRef.current = new Set();
+    setContacts([]);
+    setBuddyRequests([]);
+    setRooms([]);
+    setMessagesByTarget({});
+    setNotifications([]);
+    setTabs([]);
+    setActiveTabId('');
+    setActiveCall(null);
+    setIncomingCallOffer(null);
+    setPopoverState(null);
+    setProfileModalContact(null);
+    setIsLogoutModalOpen(false);
+    setIsSlimBuddyMode(false);
+    setMobileChatOpen(false);
+    setIsAuthenticated(false);
+  };
+
+  const keluarServer = async () => {
+    await klienRef.current?.minta('keluar');
+    hapusToken();
+    keluarLokal();
+  };
+
+  /** Sesudah daftar/masuk/tamu/lanjut berhasil: isi layar dari server, masuk #Lobi-Nusantara. Hasil: teks galat atau null. */
+  const mulaiSesi = async (j: Jawaban): Promise<string | null> => {
+    const k = klienRef.current;
+    if (!k) return 'klien belum siap';
+    const profil = j.profil as peta.ProfilSrv;
+    sayaRef.current = profil.handle;
+    tamuRef.current = profil.tamu;
+    masukRef.current = true;
+    ruangMasukRef.current = new Set();
+    riwayatRef.current = new Set();
+    const saya = peta.keSaya(profil);
+    setCurrentUser(saya);
+    setMobileDraftStatus(saya.statusMessage);
+    const keadaan = j.keadaan as peta.KeadaanSrv | undefined;
+    setContacts(keadaan ? peta.kontakDariKeadaan(keadaan) : []);
+    setBuddyRequests(keadaan ? (keadaan.permintaan_masuk || []).map(peta.kePermintaan) : []);
+    setMessagesByTarget({});
+    setTabs([]);
+    setActiveTabId('');
+    const rd = await k.minta('ruang_daftar');
+    if (!rd.ok) {
+      masukRef.current = false;
+      return rd.pesan || 'daftar ruang gagal dimuat';
+    }
+    const daftar = (rd.ruang as peta.RuangSrv[]).map((r) => peta.keRuang(r));
+    setRooms(daftar);
+    roomsRef.current = daftar;
+    const lobi = daftar.find((r) => r.name.toLowerCase() === '#lobi-nusantara') || daftar[0];
+    if (lobi) {
+      const g = await masukRuangServer(lobi, '', true);
+      if (g) {
+        masukRef.current = false;
+        return g.pesan || 'gagal masuk #Lobi-Nusantara';
+      }
+    }
+    setIsAuthenticated(true);
+    soundEngine.playRoomEvent();
+    return null;
+  };
+
+  const handleServerAuth = async (req: PermintaanMasuk): Promise<string | null> => {
+    const k = klienRef.current;
+    if (!k) return 'klien belum siap';
+    if (k.status !== 'tersambung') {
+      try {
+        await k.sambung();
+      } catch {
+        return id() ? 'Tidak bisa tersambung ke server Buzz.' : 'Cannot reach the Buzz server.';
+      }
+    }
+    const j =
+      req.mode === 'tamu'
+        ? await k.minta('tamu', { nick: req.handle, status: req.status === 'invisible' ? 'invisible' : 'online', warna: req.warna })
+        : await k.minta(req.mode, {
+            handle: req.handle,
+            sandi: req.sandi,
+            ingat: req.ingat,
+            nama: req.nama,
+            kota: req.kota,
+            minat: req.minat,
+            warna: req.warna,
+          });
+    if (!j.ok) return j.pesan || j.galat || 'gagal';
+    if (req.mode !== 'tamu' && typeof j.token === 'string') simpanToken(j.token, req.ingat);
+    return mulaiSesi(j);
+  };
+
+  /** Sesudah sambungan pulih: lanjutkan sesi dan masuk lagi ke ruang yang terbuka. */
+  const pulihkan = async () => {
+    const k = klienRef.current;
+    if (!k || !masukRef.current) return;
+    const token = tamuRef.current ? null : ambilToken();
+    const j = token ? await k.minta('lanjut', { token }) : null;
+    if (!j || !j.ok) {
+      if (token) hapusToken();
+      keluarLokal();
+      window.alert(id() ? 'Sesi berakhir; silakan masuk lagi.' : 'Session ended; please sign in again.');
+      return;
+    }
+    const profil = j.profil as peta.ProfilSrv;
+    sayaRef.current = profil.handle;
+    setCurrentUser((prev) => ({ ...peta.keSaya(profil), roomRoles: prev.roomRoles }));
+    const keadaan = j.keadaan as peta.KeadaanSrv | undefined;
+    if (keadaan) {
+      setContacts((prev) => peta.gabungKontak(peta.kontakDariKeadaan(keadaan), prev.filter((c) => !c.isFriend)));
+      setBuddyRequests((keadaan.permintaan_masuk || []).map(peta.kePermintaan));
+    }
+    const ruang = [...ruangMasukRef.current];
+    ruangMasukRef.current = new Set();
+    for (const rid of ruang) {
+      const r = roomsRef.current.find((x) => x.id === rid);
+      if (r) await masukRuangServer(r, '', false);
+    }
+  };
+
+  const olahRef = useRef(olahPeristiwa);
+  olahRef.current = olahPeristiwa;
+  const mulaiRef = useRef(mulaiSesi);
+  mulaiRef.current = mulaiSesi;
+  const pulihRef = useRef(pulihkan);
+  pulihRef.current = pulihkan;
+
+  // Sambungan ke buzz-server: dibuka sekali; token tersimpan dicoba dengan `lanjut`.
+  useEffect(() => {
+    if (MODE_DEMO) return;
+    const k = new Klien(alamatWs());
+    klienRef.current = k;
+    let pernah = false;
+    let hidup = true;
+    const lepasEv = k.saatPeristiwa((e) => olahRef.current(e));
+    const lepasSt = k.saatStatus((s) => {
+      setSambungan(s);
+      if (s === 'tersambung') {
+        if (pernah && masukRef.current) void pulihRef.current();
+        pernah = true;
+      }
+    });
+    k.sambung()
+      .then(async () => {
+        const token = ambilToken();
+        if (token) {
+          const j = await k.minta('lanjut', { token });
+          if (j.ok) await mulaiRef.current(j);
+          else hapusToken();
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (hidup) setSesiSiap(true);
+      });
+    return () => {
+      hidup = false;
+      lepasEv();
+      lepasSt();
+      k.tutup();
+      if (klienRef.current === k) klienRef.current = null;
+    };
+  }, []);
+
+  // Tab pribadi dibuka: muat riwayat sekali, tandai pesan dari lawan sudah dibaca.
+  useEffect(() => {
+    if (MODE_DEMO || !masukRef.current || tamuRef.current) return;
+    const tab = activeTab;
+    if (tab.type !== 'private' || !tab.targetId) return;
+    const user = handleLawan(tab.targetId);
+    const k = klienRef.current;
+    if (!user || !k) return;
+    if (!riwayatRef.current.has(tab.targetId)) {
+      riwayatRef.current.add(tab.targetId);
+      void k.minta('riwayat', { tujuan: { ke: 'pribadi', user } }).then((j) => {
+        if (!j.ok) {
+          riwayatRef.current.delete(tab.targetId);
+          return;
+        }
+        const ms = (j.pesan as peta.PesanSrv[]).map((p) => peta.kePesan(p, sayaRef.current, langRef.current));
+        setMessagesByTarget((prev) => ({ ...prev, [tab.targetId]: peta.sisipPesan(prev[tab.targetId] || [], ms) }));
+      });
+    }
+    void k.minta('baca', { user });
+  }, [activeTab.targetId]);
+
   if (!isAuthenticated) {
+    if (!MODE_DEMO && !sesiSiap) {
+      return (
+        <div className="h-screen w-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0B0F19] text-sm text-[#64748B] dark:text-[#94A3B8]">
+          {lang === 'id' ? 'Menyambung ke server Buzz…' : 'Connecting to the Buzz server…'}
+        </div>
+      );
+    }
     return (
       <AuthGateScreen
         theme={theme}
@@ -1722,12 +2375,20 @@ export default function App() {
         onToggleTheme={toggleTheme}
         onToggleLang={toggleLang}
         onAuthenticated={handleAuthSuccess}
+        onServerAuth={MODE_DEMO ? undefined : handleServerAuth}
       />
     );
   }
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#F8FAFC] dark:bg-[#0B0F19] text-[#0F172A] dark:text-[#F8FAFC]">
+      {!MODE_DEMO && sambungan !== 'tersambung' && (
+        <div className="fixed top-0 inset-x-0 z-[200] bg-amber-500 text-white text-xs font-medium text-center py-1">
+          {lang === 'id'
+            ? 'Sambungan ke server Buzz terputus, mencoba menyambung lagi…'
+            : 'Connection to the Buzz server lost, reconnecting…'}
+        </div>
+      )}
       {/* =====================================================================
           DESKTOP (`>= 1024px`) & TABLET (`768px - 1023px`)
           Supports both Full 3-Column Mode & "Mode Jendela Ramping" (290px Slim Buddy List)
@@ -1780,7 +2441,7 @@ export default function App() {
                     setCurrentUser((prev) => ({ ...prev, statusMessage }))
                   }
                   onSelectContact={(c) => openOrFocusTab('private', c.id, c.username)}
-                  onSelectRoom={(r) => openOrFocusTab('room', r.id, r.name)}
+                  onSelectRoom={pilihRuang}
                   onCreateEphemeralRoom={handleCreateEphemeralRoom}
                   onOpenFullRoomCatalog={() => {
                     setIsSlimBuddyMode(false);
@@ -1841,7 +2502,7 @@ export default function App() {
                 setCurrentUser((prev) => ({ ...prev, statusMessage }))
               }
               onSelectContact={(c) => openOrFocusTab('private', c.id, c.username)}
-              onSelectRoom={(r) => openOrFocusTab('room', r.id, r.name)}
+              onSelectRoom={pilihRuang}
               onCreateEphemeralRoom={handleCreateEphemeralRoom}
               onOpenFullRoomCatalog={() => setIsCenterCatalogOpen(true)}
               onApproveBuddyRequest={handleApproveBuddyRequest}
@@ -1871,7 +2532,7 @@ export default function App() {
                   activeRoomId={activeTab.targetId}
                   compactSidebarMode={false}
                   lang={lang}
-                  onSelectRoom={(r) => openOrFocusTab('room', r.id, r.name)}
+                  onSelectRoom={pilihRuang}
                   onCreateEphemeralRoom={handleCreateEphemeralRoom}
                   onCloseFullCatalog={() => setIsCenterCatalogOpen(false)}
                 />
@@ -2242,7 +2903,7 @@ export default function App() {
                     activeRoomId={activeTab.targetId}
                     compactSidebarMode={true}
                     lang={lang}
-                    onSelectRoom={(r) => openOrFocusTab('room', r.id, r.name)}
+                    onSelectRoom={pilihRuang}
                     onCreateEphemeralRoom={handleCreateEphemeralRoom}
                   />
                 </div>
@@ -2700,7 +3361,7 @@ export default function App() {
                       key={r.id}
                       type="button"
                       onClick={() => {
-                        openOrFocusTab('room', r.id, r.name);
+                        pilihRuang(r);
                         setIsQuickSwitcherOpen(false);
                         setQuickSwitcherQuery('');
                       }}

@@ -17,8 +17,13 @@ cd server && cargo build --release && cd ..
 server/target/release/buzz-server        # http://127.0.0.1:28900/
 ```
 
+Pengembangan antarmuka: jalankan buzz-server, lalu `cd frontend && npm run dev` (http://localhost:3000; `/ws` dan `/api`
+diteruskan ke port 28900). Tambahkan `?demo` di alamat untuk tampilan dengan data tiruan tanpa server.
+
 Opsi: `--bind 0.0.0.0` (perangkat lain di jaringan rumah), `--port`, `--data` (folder database, bawaan `data/`), `--web`.
 Uji protokol: `node server/uji/protokol_v01.mjs tahap1` terhadap server dengan database kosong.
 
-Status v0.1 (Q202b): akun, masuk, tamu, sesi, detak, batas laju. Antarmuka masih memakai data tiruan sampai Q202c.
+Status v0.1: server lengkap untuk fitur teks (akun, tamu, kontak, kehadiran, blokir, ruang dan moderasi, pesan, riwayat, reaksi,
+colek, notifikasi). Antarmuka tersambung ke server sejak Q202c3a (masuk, ruang, pesan ruang dan pribadi, reaksi, colek); kontak,
+notifikasi, dan moderasi dari layar menyusul di Q202c3b. Panggilan dan berkas P2P menyusul (Q202d-e).
 Pesan disimpan di server dan **tidak terenkripsi ujung-ke-ujung** (keputusan NK4).

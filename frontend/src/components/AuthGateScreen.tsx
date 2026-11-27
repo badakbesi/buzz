@@ -36,6 +36,19 @@ export interface AuthSuccessPayload {
   rememberSession: boolean;
 }
 
+/** Permintaan masuk ke buzz-server (Q202c3a): dijawab null bila berhasil, atau teks galat untuk ditampilkan. */
+export interface PermintaanMasuk {
+  mode: 'masuk' | 'daftar' | 'tamu';
+  handle: string;
+  sandi: string;
+  ingat: boolean;
+  nama: string;
+  kota: string;
+  minat: string;
+  status: PresenceStatus;
+  warna: string;
+}
+
 interface AuthGateScreenProps {
   theme: ThemeMode;
   lang: Language;
@@ -45,6 +58,8 @@ interface AuthGateScreenProps {
   onToggleTheme: () => void;
   onToggleLang: () => void;
   onAuthenticated: (payload: AuthSuccessPayload) => void;
+  /** Mode server: masuk lewat buzz-server, bukan data tiruan. */
+  onServerAuth?: (req: PermintaanMasuk) => Promise<string | null>;
 }
 
 export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
@@ -56,6 +71,7 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
   onToggleTheme,
   onToggleLang,
   onAuthenticated,
+  onServerAuth,
 }) => {
   const t = TRANSLATIONS[lang];
 
@@ -65,15 +81,18 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
   const [isClaimingHandle, setIsClaimingHandle] = useState<boolean>(false);
 
   // Tab 1 (Registered Login / Register) state
-  const [handleInput, setHandleInput] = useState<string>(savedHandle || '@Ratu');
-  const [passwordInput, setPasswordInput] = useState<string>('nusantara');
+  const [handleInput, setHandleInput] = useState<string>(
+    onServerAuth ? savedHandle || '' : savedHandle || '@Ratu'
+  );
+  const [passwordInput, setPasswordInput] = useState<string>(onServerAuth ? '' : 'nusantara');
+  const [sibuk, setSibuk] = useState<boolean>(false);
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [rememberSession, setRememberSession] = useState<boolean>(true);
   const [cityInput, setCityInput] = useState<string>('Jakarta');
   const [interestInput, setInterestInput] = useState<string>('Arsitektur Sistem & Kopi');
 
   // Tab 2 (Instant Guest / IRC Style) state
-  const [guestNickname, setGuestNickname] = useState<string>('Tamu_Nusantara');
+  const [guestNickname, setGuestNickname] = useState<string>(onServerAuth ? '' : 'Tamu_Nusantara');
   const [guestStatus, setGuestStatus] = useState<'online' | 'invisible'>(
     filterAllowedGuestStatus(savedStatus)
   );
@@ -96,6 +115,25 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
     }
 
     const preset = PASTEL_AVATAR_PRESETS[0];
+    if (onServerAuth) {
+      if (sibuk) return;
+      setSibuk(true);
+      void onServerAuth({
+        mode: isClaimingHandle ? 'daftar' : 'masuk',
+        handle: validation.sanitizedHandle,
+        sandi: passwordInput,
+        ingat: rememberSession,
+        nama: validation.sanitizedHandle.replace(/_/g, ' '),
+        kota: cityInput.trim(),
+        minat: interestInput.trim(),
+        status: savedStatus === 'offline' ? 'online' : savedStatus,
+        warna: preset.bg,
+      }).then((galat) => {
+        setSibuk(false);
+        if (galat) setErrorMessage(galat);
+      });
+      return;
+    }
     onAuthenticated({
       accountType: 'registered',
       username: validation.sanitizedHandle,
@@ -126,6 +164,25 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
     }
 
     const preset = PASTEL_AVATAR_PRESETS[2];
+    if (onServerAuth) {
+      if (sibuk) return;
+      setSibuk(true);
+      void onServerAuth({
+        mode: 'tamu',
+        handle: validation.sanitizedHandle,
+        sandi: '',
+        ingat: false,
+        nama: validation.sanitizedHandle,
+        kota: '',
+        minat: '',
+        status: guestStatus,
+        warna: preset.bg,
+      }).then((galat) => {
+        setSibuk(false);
+        if (galat) setErrorMessage(galat);
+      });
+      return;
+    }
     onAuthenticated({
       accountType: 'guest',
       username: validation.sanitizedHandle,
@@ -395,7 +452,8 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 rounded-md text-xs font-semibold text-white bg-[#0284C7] hover:bg-[#0369A1] transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
+                disabled={sibuk}
+                className="w-full py-2.5 px-4 rounded-md text-xs font-semibold text-white bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
               >
                 <UserCheck className="w-4 h-4" />
                 <span>
@@ -477,7 +535,8 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 rounded-md text-xs font-semibold text-white bg-[#0284C7] hover:bg-[#0369A1] transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
+                disabled={sibuk}
+                className="w-full py-2.5 px-4 rounded-md text-xs font-semibold text-white bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 disabled:cursor-wait transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
               >
                 <Zap className="w-4 h-4" />
                 <span>{t.authGuestEnterLobbyBtn}</span>
@@ -494,7 +553,9 @@ export const AuthGateScreen: React.FC<AuthGateScreenProps> = ({
       {/* Compact Footer Telemetry */}
       <footer className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
         <span className="font-mono">
-          ● Protokol: WebSocket + WebRTC P2P DataChannel • Nol Penyimpanan Server
+          {lang === 'id'
+            ? '● Protokol: WebSocket • Pesan disimpan di server Buzz, tanpa enkripsi ujung-ke-ujung'
+            : '● Protocol: WebSocket • Messages are stored on the Buzz server, not end-to-end encrypted'}
         </span>
         <span className="font-mono">
           Terinspirasi oleh Nimbuzz • mig33 • mIRC

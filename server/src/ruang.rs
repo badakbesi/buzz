@@ -453,7 +453,7 @@ impl Sambungan {
                         (self.app.ruangan.jumlah(r.id), j)
                     })
                     .collect();
-                v.sort_by(|a, b| b.0.cmp(&a.0));
+                v.sort_by_key(|x| std::cmp::Reverse(x.0));
                 let ruang: Vec<Value> = v.into_iter().map(|x| x.1).collect();
                 self.jawab(re, json!({ "ruang": ruang, "kategori": KATEGORI }));
             }
