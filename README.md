@@ -24,6 +24,7 @@ Opsi: `--bind 0.0.0.0` (perangkat lain di jaringan rumah), `--port`, `--data` (f
 Uji protokol: `node server/uji/protokol_v01.mjs tahap1` terhadap server dengan database kosong.
 
 Status v0.1: server lengkap untuk fitur teks (akun, tamu, kontak, kehadiran, blokir, ruang dan moderasi, pesan, riwayat, reaksi,
-colek, notifikasi). Antarmuka tersambung ke server sejak Q202c3a (masuk, ruang, pesan ruang dan pribadi, reaksi, colek); kontak,
-notifikasi, dan moderasi dari layar menyusul di Q202c3b. Panggilan dan berkas P2P menyusul (Q202d-e).
+colek, notifikasi). Antarmuka tersambung ke server untuk semua fitur teks (Q202c3a-b): masuk, ruang, pesan ruang dan pribadi, reaksi, colek,
+kontak dan permintaan pertemanan, status dan profil, blokir dan abaikan, notifikasi, whois, dan perintah slash termasuk moderasi
+ruang (ketik `/help` di kotak pesan). Panggilan dan berkas P2P menyusul (Q202d-e).
 Pesan disimpan di server dan **tidak terenkripsi ujung-ke-ujung** (keputusan NK4).

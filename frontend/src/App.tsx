@@ -66,6 +66,7 @@ import { BlocklistModal } from './components/BlocklistModal';
 import { AuthGateScreen, AuthSuccessPayload, PermintaanMasuk } from './components/AuthGateScreen';
 import { Klien, alamatWs, ambilToken, hapusToken, simpanToken, type Jawaban, type Peristiwa } from './server/klien';
 import * as peta from './server/peta';
+import * as perintah from './server/perintah';
 import { IncomingCallModal } from './components/IncomingCallModal';
 import { FloatingPiPCall } from './components/FloatingPiPCall';
 import {
@@ -587,6 +588,10 @@ export default function App() {
 
   const handleSelectNotification = useCallback(
     (notif: AppNotification) => {
+      if (!MODE_DEMO) {
+        pilihNotifRef.current(notif);
+        return;
+      }
       setNotifications((prev) =>
         prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
       );
@@ -1022,6 +1027,10 @@ export default function App() {
   // BUDDY LIST, GROUPS & FRIEND REQUEST HANDLERS
   // =========================================================================
   const handleApproveBuddyRequest = (requestId: string) => {
+    if (!MODE_DEMO) {
+      void terimaTemanServer(requestId);
+      return;
+    }
     const req = buddyRequests.find((r) => r.id === requestId);
     if (!req) return;
 
@@ -1070,6 +1079,10 @@ export default function App() {
   };
 
   const handleRejectBuddyRequest = (requestId: string) => {
+    if (!MODE_DEMO) {
+      void tolakTemanServer(requestId);
+      return;
+    }
     setBuddyRequests((prev) => prev.filter((r) => r.id !== requestId));
   };
 
@@ -1078,6 +1091,10 @@ export default function App() {
     group: ContactGroup,
     note: string
   ) => {
+    if (!MODE_DEMO) {
+      void mintaTemanServer(rawHandle, group, note);
+      return;
+    }
     const cleanHandle = rawHandle.replace(/^@/, '').replace(/\s+/g, '_');
     const existing = contacts.find(
       (c) => c.username.toLowerCase() === cleanHandle.toLowerCase()
@@ -1155,6 +1172,10 @@ export default function App() {
     group: ContactGroup,
     personalNote: string
   ) => {
+    if (!MODE_DEMO) {
+      void ubahGrupServer(contactId, group, personalNote);
+      return;
+    }
     setContacts((prev) =>
       prev.map((c) =>
         c.id === contactId
@@ -1165,6 +1186,10 @@ export default function App() {
   };
 
   const handleRemoveContact = (contactId: string) => {
+    if (!MODE_DEMO) {
+      void hapusTemanServer(contactId);
+      return;
+    }
     setContacts((prev) =>
       prev.map((c) => (c.id === contactId ? { ...c, isFriend: false } : c))
     );
@@ -1174,12 +1199,22 @@ export default function App() {
   // MODERATION: SESSION IGNORE & PERMANENT BLOCKLIST HANDLERS
   // =========================================================================
   const handleToggleIgnoreSession = (contactId: string) => {
+    if (!MODE_DEMO) {
+      const c = contacts.find((x) => x.id === contactId);
+      if (c) void abaikanServer(c.username, !c.isIgnored, c.accountType === 'guest');
+      return;
+    }
     setContacts((prev) =>
       prev.map((c) => (c.id === contactId ? { ...c, isIgnored: !c.isIgnored } : c))
     );
   };
 
   const handleToggleBlockPermanent = (contactId: string) => {
+    if (!MODE_DEMO) {
+      const c = contacts.find((x) => x.id === contactId);
+      if (c) void blokirServer(c.username, !c.isBlocked);
+      return;
+    }
     const target = contacts.find((c) => c.id === contactId);
     if (!target) return;
     const willBeBlocked = !target.isBlocked;
@@ -1208,6 +1243,11 @@ export default function App() {
   };
 
   const handleBlockByHandle = (rawHandle: string) => {
+    if (!MODE_DEMO) {
+      const h = perintah.handleArg(rawHandle);
+      if (h) void blokirServer(h, true);
+      return;
+    }
     const clean = rawHandle.replace(/^@/, '').trim();
     const existing = contacts.find(
       (c) => c.username.toLowerCase() === clean.toLowerCase()
@@ -1694,6 +1734,10 @@ export default function App() {
     pastelText: string;
     pastelBorder: string;
   }) => {
+    if (!MODE_DEMO) {
+      void profilServer(updated);
+      return;
+    }
     const initials = updated.username.slice(0, 2).toUpperCase();
     setCurrentUser((prev) => ({
       ...prev,
@@ -1994,8 +2038,37 @@ export default function App() {
         );
         break;
       }
+      case 'teman_permintaan': {
+        const r = peta.kePermintaan(e.dari as peta.PermintaanSrv);
+        setBuddyRequests((prev) => [...prev.filter((x) => x.id !== r.id), r]);
+        soundEngine.playMessagePop();
+        break;
+      }
+      case 'permintaan_batal':
+        setBuddyRequests((prev) => prev.filter((x) => x.id !== `req:${String(e.dari).toLowerCase()}`));
+        break;
+      case 'teman_baru':
+        pasangTeman(e.kontak as peta.UserSrv);
+        break;
+      case 'teman_dihapus':
+        ubahKontak(peta.idKontak(e.user), (x) => ({ ...x, isFriend: false }));
+        break;
+      case 'notif':
+        tambahNotif(peta.keNotif(e.notif as peta.NotifSrv, langRef.current, namaRuang));
+        break;
+      case 'sesi_dicabut':
+        if (!tamuRef.current) {
+          void klienRef.current?.minta('keluar');
+          hapusToken();
+          keluarLokal();
+          window.alert(
+            id()
+              ? 'Kata sandi akun ini diganti dari perangkat lain; silakan masuk lagi.'
+              : 'This account password was changed on another device; please sign in again.'
+          );
+        }
+        break;
       default:
-        // teman_*, notif, sesi_dicabut: Q202c3b
         break;
     }
   };
@@ -2085,31 +2158,14 @@ export default function App() {
     if (!k || !tab.targetId || !isi) return;
     let teks = isi;
     let jenis = 'teks';
-    if (isi.startsWith('/')) {
-      const [cmd0, ...sisa] = isi.split(/\s+/);
-      const cmd = cmd0.toLowerCase();
-      const arg = sisa.join(' ').trim();
-      if (cmd === '/colek') {
-        void colekServer();
-        return;
-      }
-      if (cmd === '/clear') {
-        setMessagesByTarget((prev) => ({ ...prev, [tab.targetId]: [] }));
-        return;
-      }
-      if (cmd === '/me' && arg) {
-        jenis = 'aksi';
-        teks = arg;
-      } else if (cmd === '/slap') {
-        jenis = 'aksi';
-        const siapa = arg || (id() ? 'seseorang' : 'someone');
-        teks = id()
-          ? `menepuk bahu ${siapa} dengan ikan trout besar khas mIRC! 🐟`
-          : `slaps ${siapa} around a bit with a large mIRC trout! 🐟`;
-      } else {
-        catatanLokal(tab.targetId, id() ? `Perintah ${cmd} belum tersedia di Buzz v0.1.` : `Command ${cmd} is not available in Buzz v0.1 yet.`);
-        return;
-      }
+    const cmd = perintah.urai(isi);
+    if (cmd) {
+      const lanjut = await perintahServer(cmd, tab);
+      if (!lanjut) return;
+      jenis = lanjut.jenis;
+      teks = lanjut.teks;
+    } else {
+      teks = perintah.teksBiasa(isi);
     }
     const tujuan =
       tab.type === 'room'
@@ -2212,6 +2268,7 @@ export default function App() {
     const keadaan = j.keadaan as peta.KeadaanSrv | undefined;
     setContacts(keadaan ? peta.kontakDariKeadaan(keadaan) : []);
     setBuddyRequests(keadaan ? (keadaan.permintaan_masuk || []).map(peta.kePermintaan) : []);
+    setNotifications([]);
     setMessagesByTarget({});
     setTabs([]);
     setActiveTabId('');
@@ -2223,6 +2280,7 @@ export default function App() {
     const daftar = (rd.ruang as peta.RuangSrv[]).map((r) => peta.keRuang(r));
     setRooms(daftar);
     roomsRef.current = daftar;
+    void muatNotif();
     const lobi = daftar.find((r) => r.name.toLowerCase() === '#lobi-nusantara') || daftar[0];
     if (lobi) {
       const g = await masukRuangServer(lobi, '', true);
@@ -2283,6 +2341,7 @@ export default function App() {
       setContacts((prev) => peta.gabungKontak(peta.kontakDariKeadaan(keadaan), prev.filter((c) => !c.isFriend)));
       setBuddyRequests((keadaan.permintaan_masuk || []).map(peta.kePermintaan));
     }
+    void muatNotif();
     const ruang = [...ruangMasukRef.current];
     ruangMasukRef.current = new Set();
     for (const rid of ruang) {
@@ -2339,6 +2398,11 @@ export default function App() {
   useEffect(() => {
     if (MODE_DEMO || !masukRef.current || tamuRef.current) return;
     const tab = activeTab;
+    if (tab.type === 'room' && tab.targetId) {
+      const n = peta.angkaDari(tab.targetId, 'r');
+      if (n !== null) void klienRef.current?.minta('notif_baca', { tujuan_jenis: 'ruang', tujuan: String(n) });
+      return;
+    }
     if (tab.type !== 'private' || !tab.targetId) return;
     const user = handleLawan(tab.targetId);
     const k = klienRef.current;
@@ -2356,6 +2420,412 @@ export default function App() {
     }
     void k.minta('baca', { user });
   }, [activeTab.targetId]);
+
+  // =========================================================================
+  // MODE SERVER (Q202c3b): kontak, permintaan pertemanan, status, profil, blokir/abaikan, notifikasi, whois, perintah slash dan
+  // moderasi ruang. Dipanggil dari handler lama (cabang `!MODE_DEMO`); keadaan terbaru dibaca lewat ref.
+  // =========================================================================
+  const permintaanRef = useRef<BuddyRequest[]>(buddyRequests);
+  permintaanRef.current = buddyRequests;
+  const statusSayaRef = useRef<PresenceStatus>(currentUser.status);
+  statusSayaRef.current = currentUser.status;
+  const pesanStatusRef = useRef<string>(currentUser.statusMessage);
+  pesanStatusRef.current = currentUser.statusMessage;
+  const dndRef = useRef<boolean>(dndMuteToast);
+  dndRef.current = dndMuteToast;
+
+  const namaRuang = (rid: string): string => roomsRef.current.find((r) => r.id === rid)?.name || rid;
+
+  const tampilToast = (n: AppNotification) => {
+    if (shouldSuppressNotificationToast(statusSayaRef.current, dndRef.current)) return;
+    setActiveToasts((prev) => [n, ...prev.filter((x) => x.id !== n.id)].slice(0, 3));
+    setTimeout(() => setActiveToasts((prev) => prev.filter((x) => x.id !== n.id)), 5500);
+  };
+
+  /** Kabar singkat di pojok layar (tidak disimpan di daftar notifikasi). */
+  const kabar = (judul: string, isi = '') =>
+    tampilToast({
+      id: `kabar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'buddy-request',
+      title: judul,
+      body: isi,
+      timestamp: formatNowTime(),
+      read: true,
+      avatarInitials: 'BZ',
+      ...peta.pastel('Buzz'),
+    });
+
+  const galatServer = (j: Jawaban) => kabar(`⚠ ${j.pesan || j.galat || (id() ? 'gagal' : 'failed')}`);
+
+  const tambahNotif = (n: AppNotification) => {
+    setNotifications((prev) => [n, ...prev.filter((x) => x.id !== n.id)]);
+    tampilToast(n);
+  };
+
+  const muatNotif = async () => {
+    const k = klienRef.current;
+    if (!k || tamuRef.current) return;
+    const j = await k.minta('notif_daftar');
+    if (!j.ok) return;
+    setNotifications((j.notif as peta.NotifSrv[]).map((n) => peta.keNotif(n, langRef.current, namaRuang)));
+  };
+
+  const angkaNotif = (nid: string): number | null => {
+    const m = /^n:(\d+)$/.exec(nid);
+    return m ? Number(m[1]) : null;
+  };
+
+  const bacaNotifServer = (nid: string) => {
+    const n = angkaNotif(nid);
+    if (n !== null && !tamuRef.current) void klienRef.current?.minta('notif_baca', { notif: n });
+  };
+
+  const bacaSemuaNotifServer = () => {
+    if (!MODE_DEMO && !tamuRef.current) void klienRef.current?.minta('notif_baca', { semua: true });
+  };
+
+  const pilihNotif = (notif: AppNotification) => {
+    setNotifications((prev) => prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n)));
+    setActiveToasts((prev) => prev.filter((t) => t.id !== notif.id));
+    bacaNotifServer(notif.id);
+    setIsNotificationModalOpen(false);
+    if (!notif.targetId) return;
+    if (notif.targetType === 'room') {
+      const r = roomsRef.current.find((x) => x.id === notif.targetId);
+      if (r) pilihRuang(r);
+    } else {
+      openOrFocusTab('private', notif.targetId, notif.targetTitle || notif.senderHandle || '');
+    }
+  };
+  const pilihNotifRef = useRef(pilihNotif);
+  pilihNotifRef.current = pilihNotif;
+
+  /** Pasang `u` sebagai teman (data lengkap dari server), peran ruang lama tetap. */
+  const pasangTeman = (u: peta.UserSrv) => {
+    const baru = peta.keKontak(u, { teman: true });
+    setContacts((prev) => {
+      const lama = prev.find((c) => c.id === baru.id);
+      const k: Contact = lama
+        ? { ...baru, roomRoles: lama.roomRoles, isIgnored: lama.isIgnored, isBlocked: lama.isBlocked }
+        : baru;
+      return [...prev.filter((c) => c.id !== baru.id), k];
+    });
+    setBuddyRequests((prev) => prev.filter((r) => r.id !== `req:${u.handle.toLowerCase()}`));
+  };
+
+  const ubahKontak = (cid: string, f: (c: Contact) => Contact) =>
+    setContacts((prev) => prev.map((c) => (c.id === cid ? f(c) : c)));
+
+  const terimaTemanServer = async (requestId: string) => {
+    const k = klienRef.current;
+    const req = permintaanRef.current.find((r) => r.id === requestId);
+    if (!k || !req) return;
+    const j = await k.minta('teman_terima', { dari: req.username, grup: req.suggestedGroup });
+    if (!j.ok) return galatServer(j);
+    pasangTeman(j.kontak as peta.UserSrv);
+    soundEngine.playMessagePop();
+  };
+
+  const tolakTemanServer = async (requestId: string) => {
+    const k = klienRef.current;
+    const req = permintaanRef.current.find((r) => r.id === requestId);
+    if (!k || !req) return;
+    const j = await k.minta('teman_tolak', { dari: req.username });
+    if (!j.ok && j.galat !== 'tidak_ada') return galatServer(j);
+    setBuddyRequests((prev) => prev.filter((r) => r.id !== requestId));
+  };
+
+  const mintaTemanServer = async (raw: string, group: ContactGroup, salam: string) => {
+    const k = klienRef.current;
+    const handle = perintah.handleArg(raw).replace(/\s+/g, '_');
+    if (!k || !handle) return;
+    if (tamuRef.current) {
+      kabar(id() ? 'Tamu tidak punya daftar teman; daftar akun dulu.' : 'Guests have no buddy list; register first.');
+      return;
+    }
+    const j = await k.minta('teman_minta', { handle, grup: group, salam });
+    if (!j.ok) return galatServer(j);
+    if (j.teman) {
+      pasangTeman(j.kontak as peta.UserSrv);
+      kabar(id() ? `@${handle} sekarang teman Anda` : `@${handle} is now your buddy`);
+    } else {
+      kabar(id() ? `Permintaan pertemanan dikirim ke @${handle}` : `Buddy request sent to @${handle}`);
+    }
+  };
+
+  const ubahGrupServer = async (cid: string, group: ContactGroup, catatan: string) => {
+    const k = klienRef.current;
+    const c = kontakRef.current.find((x) => x.id === cid);
+    if (!k || !c) return;
+    if (!c.isFriend) {
+      await mintaTemanServer(c.username, group, catatan);
+      return;
+    }
+    const j1 = await k.minta('teman_grup', { handle: c.username, grup: group });
+    if (!j1.ok) return galatServer(j1);
+    const j2 = await k.minta('teman_catatan', { handle: c.username, catatan });
+    if (!j2.ok) return galatServer(j2);
+    ubahKontak(cid, (x) => ({ ...x, group, personalNote: catatan || undefined }));
+  };
+
+  const hapusTemanServer = async (cid: string) => {
+    const k = klienRef.current;
+    const c = kontakRef.current.find((x) => x.id === cid);
+    if (!k || !c) return;
+    const j = await k.minta('teman_hapus', { handle: c.username });
+    if (!j.ok && j.galat !== 'tidak_ada') return galatServer(j);
+    ubahKontak(cid, (x) => ({ ...x, isFriend: false }));
+  };
+
+  /** Abaikan atau batalkan untuk akun `handle`; tamu hanya di layar ini (server tidak menyimpan). */
+  const abaikanServer = async (handle: string, nyala: boolean, tamu = false) => {
+    const k = klienRef.current;
+    if (!k) return;
+    if (!tamu && !tamuRef.current) {
+      const j = await k.minta(nyala ? 'abaikan' : 'abaikan_batal', { handle });
+      if (!j.ok && j.galat !== 'tidak_ada') return galatServer(j);
+    }
+    ubahKontak(peta.idKontak(handle), (x) => ({ ...x, isIgnored: nyala }));
+  };
+
+  const tutupTab = (targetId: string) => {
+    setTabs((prev) => {
+      const sisa = prev.filter((t) => t.targetId !== targetId);
+      if (activeTabRef.current.targetId === targetId) setActiveTabId(sisa[0]?.id || '');
+      return sisa;
+    });
+  };
+
+  const blokirServer = async (handle: string, nyala: boolean) => {
+    const k = klienRef.current;
+    if (!k) return;
+    if (tamuRef.current) {
+      kabar(id() ? 'Tamu tidak bisa memblokir; pakai abaikan.' : 'Guests cannot block; use ignore.');
+      return;
+    }
+    const cid = peta.idKontak(handle);
+    const c = kontakRef.current.find((x) => x.id === cid);
+    if (c?.accountType === 'guest') {
+      kabar(id() ? 'Tamu tidak bisa diblokir; pakai abaikan.' : 'Guests cannot be blocked; use ignore.');
+      return;
+    }
+    const j = await k.minta(nyala ? 'blokir' : 'blokir_batal', { handle });
+    if (!j.ok) return galatServer(j);
+    const waktu = nyala ? `${new Date().toLocaleDateString(id() ? 'id-ID' : 'en-GB')}, ${formatNowTime()}` : undefined;
+    if (c) {
+      ubahKontak(cid, (x) => ({ ...x, isBlocked: nyala, blockedAt: waktu }));
+    } else if (nyala) {
+      setContacts((prev) => [...prev, { ...peta.keKontak({ handle, status: 'offline' }, { teman: false }), isBlocked: true, blockedAt: waktu }]);
+    }
+    if (nyala) {
+      tutupTab(cid);
+      setBuddyRequests((prev) => prev.filter((r) => r.id !== `req:${handle.toLowerCase()}`));
+    }
+  };
+
+  const gantiStatus = async (st: PresenceStatus, pesanStatus?: string) => {
+    if (MODE_DEMO) {
+      setCurrentUser((prev) => ({ ...prev, status: st, ...(pesanStatus !== undefined ? { statusMessage: pesanStatus } : {}) }));
+      return;
+    }
+    const k = klienRef.current;
+    if (!k) return;
+    const j = await k.minta('status', { status: st, ...(pesanStatus !== undefined ? { pesan_status: pesanStatus } : {}) });
+    if (!j.ok) return galatServer(j);
+    setCurrentUser((prev) => ({ ...prev, status: peta.statusDari(j.status), statusMessage: j.pesan_status ?? prev.statusMessage }));
+    setMobileDraftStatus(j.pesan_status ?? '');
+  };
+
+  const gantiPesanStatus = (pesan: string) => void gantiStatus(statusSayaRef.current, pesan);
+
+  const profilServer = async (u: { username: string; displayName: string; cityTag: string; interestTag: string; status: PresenceStatus; statusMessage: string; pastelBg: string }) => {
+    const k = klienRef.current;
+    if (!k) return;
+    if (tamuRef.current) {
+      kabar(id() ? 'Tamu tidak punya profil tersimpan; daftar akun dulu.' : 'Guests have no saved profile; register first.');
+      return;
+    }
+    if (!peta.samaHandle(u.username.replace(/^@/, ''), sayaRef.current)) {
+      kabar(id() ? 'Handle tidak bisa diganti; data lain tetap disimpan.' : 'Your handle cannot be changed; other details were saved.');
+    }
+    const j = await k.minta('profil_ubah', { nama: u.displayName, kota: u.cityTag, minat: u.interestTag, warna: u.pastelBg, pesan_status: u.statusMessage });
+    if (!j.ok) return galatServer(j);
+    setCurrentUser((prev) => ({ ...peta.keSaya(j.profil as peta.ProfilSrv), status: prev.status, roomRoles: prev.roomRoles }));
+    if (u.status !== statusSayaRef.current) await gantiStatus(u.status);
+    kabar(id() ? 'Profil disimpan' : 'Profile saved');
+  };
+
+  const whoisServer = async (handle: string, targetId: string) => {
+    const k = klienRef.current;
+    if (!k || !handle) return;
+    const j = await k.minta('whois', { handle });
+    if (!j.ok) {
+      catatanLokal(targetId, `⚠ ${j.pesan || j.galat}`);
+      return;
+    }
+    const lama = kontakRef.current.find((c) => c.id === peta.idKontak(handle));
+    setProfileModalContact({ ...peta.keKontak(j.user as peta.UserSrv, { teman: lama?.isFriend ?? false }), ...(lama ? { group: lama.group, personalNote: lama.personalNote } : {}) });
+  };
+
+  /** Jalankan perintah slash. Hasil: pesan yang tetap dikirim (`/me`, `/slap`), atau null bila sudah ditangani. */
+  const perintahServer = async (p: perintah.Perintah, tab: ChatTab): Promise<{ jenis: string; teks: string } | null> => {
+    const k = klienRef.current;
+    if (!k) return null;
+    const catat = (isi: string) => catatanLokal(tab.targetId, isi);
+    const gagal = (j: Jawaban) => {
+      if (j.ok) return false;
+      catat(`⚠ ${j.pesan || j.galat}`);
+      return true;
+    };
+    const user = perintah.handleArg(p.args[0]);
+    const pakai = (isi: string) => catat((id() ? 'Pemakaian: ' : 'Usage: ') + isi);
+    const ruangAktif = (): number | null => {
+      const n = tab.type === 'room' ? peta.angkaDari(tab.targetId, 'r') : null;
+      if (n === null) catat(id() ? 'Perintah ini hanya untuk ruang.' : 'This command only works in a room.');
+      return n;
+    };
+    switch (p.nama) {
+      case 'me':
+        if (!p.sisa) {
+          pakai('/me <aksi>');
+          return null;
+        }
+        return { jenis: 'aksi', teks: p.sisa };
+      case 'slap': {
+        const siapa = p.sisa || (id() ? 'seseorang' : 'someone');
+        return {
+          jenis: 'aksi',
+          teks: id() ? `menepuk bahu ${siapa} dengan ikan trout besar khas mIRC! 🐟` : `slaps ${siapa} around a bit with a large mIRC trout! 🐟`,
+        };
+      }
+      case 'colek':
+        void colekServer();
+        return null;
+      case 'clear':
+        setMessagesByTarget((prev) => ({ ...prev, [tab.targetId]: [] }));
+        return null;
+      case 'help':
+      case 'bantuan':
+        catat(perintah.bantuan(langRef.current));
+        return null;
+      case 'msg': {
+        const isi = perintah.sesudahArgPertama(p);
+        if (!user || !isi) {
+          pakai('/msg @user <teks>');
+          return null;
+        }
+        const j = await k.minta('kirim', { tujuan: { ke: 'pribadi', user }, teks: isi });
+        if (gagal(j)) return null;
+        terimaPesan(j.pesan as peta.PesanSrv, true);
+        openOrFocusTab('private', peta.idKontak(user), (j.pesan as peta.PesanSrv).ke || user);
+        return null;
+      }
+      case 'whois': {
+        const h = user || (tab.type === 'private' ? handleLawan(tab.targetId) : '');
+        if (!h) pakai('/whois @user');
+        else await whoisServer(h, tab.targetId);
+        return null;
+      }
+      case 'join': {
+        const nama = perintah.ruangArg(p.args[0]);
+        if (!nama) {
+          pakai('/join #ruang [sandi]');
+          return null;
+        }
+        let r = roomsRef.current.find((x) => x.name.toLowerCase() === nama.toLowerCase());
+        if (!r) {
+          const d = await k.minta('ruang_daftar');
+          if (gagal(d)) return null;
+          const semua = (d.ruang as peta.RuangSrv[]).map((x) => peta.keRuang(x));
+          setRooms((prev) => semua.map((x) => ({ ...x, memberIds: prev.find((y) => y.id === x.id)?.memberIds || [] })));
+          r = semua.find((x) => x.name.toLowerCase() === nama.toLowerCase());
+        }
+        if (!r) {
+          catat(id() ? `Ruang ${nama} tidak ada.` : `Room ${nama} does not exist.`);
+          return null;
+        }
+        const g = await masukRuangServer(r, p.args[1] || '', true);
+        if (g) catat(`⚠ ${g.pesan || g.galat}`);
+        return null;
+      }
+      case 'part':
+        if (ruangAktif() !== null) {
+          keluarRuangServer(tab.targetId);
+          tutupTab(tab.targetId);
+        }
+        return null;
+      case 'away':
+        await gantiStatus('away', p.sisa || undefined);
+        return null;
+      case 'back':
+        await gantiStatus('online');
+        return null;
+      case 'ignore':
+      case 'unignore':
+      case 'block':
+      case 'unblock': {
+        if (!user) {
+          pakai(`/${p.nama} @user`);
+          return null;
+        }
+        const tamu = kontakRef.current.find((c) => c.id === peta.idKontak(user))?.accountType === 'guest';
+        if (p.nama === 'ignore' || p.nama === 'unignore') await abaikanServer(user, p.nama === 'ignore', tamu);
+        else await blokirServer(user, p.nama === 'block');
+        return null;
+      }
+      case 'topic':
+      case 'motd': {
+        const n = ruangAktif();
+        if (n === null) return null;
+        if (!p.sisa) {
+          pakai(`/${p.nama} <teks>`);
+          return null;
+        }
+        const j = await k.minta('ruang_ubah', { ruang: n, [p.nama === 'topic' ? 'topik' : 'motd']: p.sisa });
+        if (gagal(j)) return null;
+        const baru = peta.keRuang(j.ruang as peta.RuangSrv);
+        setRooms((prev) => prev.map((x) => (x.id === baru.id ? { ...baru, memberIds: x.memberIds } : x)));
+        if (p.nama === 'motd') catat(id() ? `MOTD diganti: ${baru.motd}` : `MOTD changed: ${baru.motd}`);
+        return null;
+      }
+      case 'kick':
+      case 'mute':
+      case 'unmute':
+      case 'ban':
+      case 'unban':
+      case 'op':
+      case 'deop': {
+        const n = ruangAktif();
+        if (n === null) return null;
+        if (!user) {
+          pakai(`/${p.nama} @user${p.nama === 'kick' ? ' [alasan]' : p.nama === 'mute' || p.nama === 'ban' ? ' [menit]' : ''}`);
+          return null;
+        }
+        let j: Jawaban;
+        if (p.nama === 'kick') {
+          j = await k.minta('ruang_kick', { ruang: n, user, alasan: perintah.sesudahArgPertama(p) });
+        } else if (p.nama === 'mute' || p.nama === 'unmute' || p.nama === 'ban') {
+          const menit = p.nama === 'unmute' ? 0 : perintah.menitArg(p.args[1], p.nama === 'mute' ? 10 : 0);
+          if (menit === null) {
+            pakai(`/${p.nama} @user [menit]`);
+            return null;
+          }
+          j = await k.minta(p.nama === 'ban' ? 'ruang_ban' : 'ruang_mute', { ruang: n, user, menit });
+        } else if (p.nama === 'unban') {
+          j = await k.minta('ruang_ban_batal', { ruang: n, user });
+          if (!gagal(j)) catat(j.ubah ? (id() ? `Larangan @${user} dicabut.` : `@${user} unbanned.`) : id() ? `@${user} tidak sedang dilarang.` : `@${user} was not banned.`);
+          return null;
+        } else {
+          j = await k.minta('ruang_mod', { ruang: n, user, nyala: p.nama === 'op' });
+        }
+        gagal(j);
+        return null;
+      }
+      default:
+        catat(id() ? `Perintah /${p.nama} tidak dikenal. Ketik /help.` : `Unknown command /${p.nama}. Type /help.`);
+        return null;
+    }
+  };
 
   if (!isAuthenticated) {
     if (!MODE_DEMO && !sesiSiap) {
@@ -2435,10 +2905,10 @@ export default function App() {
                   onOpenNotificationsModal={() => setIsNotificationModalOpen(true)}
                   onChangeSection={setSidebarSection}
                   onChangeStatus={(status) =>
-                    setCurrentUser((prev) => ({ ...prev, status }))
+                    void gantiStatus(status)
                   }
                   onChangeStatusMessage={(statusMessage) =>
-                    setCurrentUser((prev) => ({ ...prev, statusMessage }))
+                    gantiPesanStatus(statusMessage)
                   }
                   onSelectContact={(c) => openOrFocusTab('private', c.id, c.username)}
                   onSelectRoom={pilihRuang}
@@ -2497,9 +2967,9 @@ export default function App() {
               onToggleLang={toggleLang}
               onOpenNotificationsModal={() => setIsNotificationModalOpen(true)}
               onChangeSection={setSidebarSection}
-              onChangeStatus={(status) => setCurrentUser((prev) => ({ ...prev, status }))}
+              onChangeStatus={(status) => void gantiStatus(status)}
               onChangeStatusMessage={(statusMessage) =>
-                setCurrentUser((prev) => ({ ...prev, statusMessage }))
+                gantiPesanStatus(statusMessage)
               }
               onSelectContact={(c) => openOrFocusTab('private', c.id, c.username)}
               onSelectRoom={pilihRuang}
@@ -2997,7 +3467,7 @@ export default function App() {
                           <button
                             key={st}
                             type="button"
-                            onClick={() => setCurrentUser((prev) => ({ ...prev, status: st }))}
+                            onClick={() => void gantiStatus(st)}
                             className={`flex items-center gap-2 px-2.5 py-1.5 rounded border text-xs cursor-pointer ${
                               currentUser.status === st
                                 ? 'bg-[#0284C7] text-white border-[#0284C7] font-semibold'
@@ -3027,10 +3497,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => {
-                              setCurrentUser((prev) => ({
-                                ...prev,
-                                statusMessage: mobileDraftStatus.trim() || prev.statusMessage,
-                              }));
+                              gantiPesanStatus(mobileDraftStatus.trim() || currentUser.statusMessage);
                               setIsEditingMobileStatus(false);
                             }}
                             className="p-1.5 rounded text-white bg-[#0284C7]"
@@ -3223,15 +3690,18 @@ export default function App() {
         lang={lang}
         onClose={() => setIsNotificationModalOpen(false)}
         onSelectNotification={handleSelectNotification}
-        onDismissNotification={(id) =>
-          setNotifications((prev) => prev.filter((n) => n.id !== id))
-        }
-        onMarkAllRead={() =>
-          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
-        }
+        onDismissNotification={(nid) => {
+          setNotifications((prev) => prev.filter((n) => n.id !== nid));
+          if (!MODE_DEMO) bacaNotifServer(nid);
+        }}
+        onMarkAllRead={() => {
+          setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+          bacaSemuaNotifServer();
+        }}
         onClearAll={() => {
           setNotifications([]);
           setActiveToasts([]);
+          bacaSemuaNotifServer();
         }}
         onToggleDndMuteToast={() => setDndMuteToast((prev) => !prev)}
         onSimulateIncomingNotification={handleSimulateIncomingNotification}
