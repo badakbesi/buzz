@@ -137,9 +137,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 {t.latencyIdleLabel}
               </span>
               <span className="font-mono text-[#0F172A] dark:text-slate-200">
-                {contact.pingMs > 0
-                  ? `${contact.pingMs}ms · Idle ${contact.idleMinutes || 0}m`
-                  : `Offline (${contact.lastSeen || '-'})`}
+                {contact.status === 'offline'
+                  ? `Offline${contact.lastSeen ? ` (${contact.lastSeen})` : ''}`
+                  : contact.pingMs > 0
+                    ? `${contact.pingMs}ms · Idle ${contact.idleMinutes || 0}m`
+                    : `Online · Idle ${contact.idleMinutes || 0}m`}
               </span>
             </div>
 

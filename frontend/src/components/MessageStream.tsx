@@ -956,7 +956,7 @@ export const MessageStream: React.FC<MessageStreamProps> = ({
                   <span className="font-mono text-[11px] text-[#64748B] dark:text-[#94A3B8] not-italic shrink-0">
                     [{msg.timestamp}]
                   </span>
-                  <span className="leading-snug">{msg.content}</span>
+                  <span className="leading-snug whitespace-pre-line">{msg.content}</span>
                 </div>
               );
             }

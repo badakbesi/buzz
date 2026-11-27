@@ -21,6 +21,8 @@ interface EntryScreenProps {
     pastelText: string;
     pastelBorder: string;
   }) => void;
+  /** Mode server (Q202c3c): handle tetap, nama tampilan, kota, dan minat diisi terpisah, warna sesuai profil. */
+  modeServer?: boolean;
 }
 
 export const EntryScreen: React.FC<EntryScreenProps> = ({
@@ -29,6 +31,7 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
   lang,
   onClose,
   onConfirmEntry,
+  modeServer = false,
 }) => {
   const t = TRANSLATIONS[lang];
   const [nickname, setNickname] = useState(currentUser.username);
@@ -36,6 +39,9 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
   const [status, setStatus] = useState<PresenceStatus>(currentUser.status);
   const [statusMessage, setStatusMessage] = useState(currentUser.statusMessage);
   const [selectedPresetIdx, setSelectedPresetIdx] = useState(0);
+  const [nama, setNama] = useState(currentUser.displayName);
+  const [kota, setKota] = useState(currentUser.cityTag);
+  const [minat, setMinat] = useState(currentUser.interestTag);
 
   useEffect(() => {
     if (isOpen) {
@@ -43,6 +49,13 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
       setTagCombo(`${currentUser.cityTag} • ${currentUser.interestTag}`);
       setStatus(currentUser.status);
       setStatusMessage(currentUser.statusMessage);
+      setNama(currentUser.displayName);
+      setKota(currentUser.cityTag);
+      setMinat(currentUser.interestTag);
+      const idx = PASTEL_AVATAR_PRESETS.findIndex(
+        (p) => p.bg.toLowerCase() === (currentUser.pastelBg || '').toLowerCase()
+      );
+      setSelectedPresetIdx(idx >= 0 ? idx : 0);
     }
   }, [isOpen, currentUser]);
 
@@ -62,6 +75,21 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (modeServer) {
+      onConfirmEntry({
+        username: currentUser.username,
+        displayName: nama.trim() || currentUser.username.replace(/_/g, ' '),
+        cityTag: kota.trim(),
+        interestTag: minat.trim(),
+        status,
+        statusMessage: statusMessage.trim(),
+        pastelBg: preset.bg,
+        pastelText: preset.text,
+        pastelBorder: preset.border,
+      });
+      onClose();
+      return;
+    }
     const parts = tagCombo.split('•').map((s) => s.trim());
     const cityTag = parts[0] || 'Nusantara';
     const interestTag = parts[1] || 'Komunitas';
@@ -158,11 +186,41 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
               placeholder="Ratu_Id / Budi_Sby"
               maxLength={24}
               required
-              autoFocus
+              readOnly={modeServer}
+              title={modeServer ? (lang === 'id' ? 'Handle tidak bisa diganti' : 'Your handle cannot be changed') : undefined}
+              autoFocus={!modeServer}
               className="w-full px-3 py-1.5 text-xs font-mono bg-[#F8FAFC] dark:bg-slate-950 border border-[#E2E8F0] dark:border-slate-800 rounded-md text-[#0F172A] dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-[#0284C7]"
             />
           </div>
 
+          {modeServer ? (
+            <div className="space-y-2.5">
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400 -mt-2">
+                {lang === 'id' ? 'Handle tidak bisa diganti; data di bawah disimpan di server Buzz.' : 'Your handle cannot be changed; the details below are saved on the Buzz server.'}
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A] dark:text-slate-200 mb-1">
+                  {lang === 'id' ? 'Nama tampilan' : 'Display name'}
+                </label>
+                <input type="text" value={nama} onChange={(e) => setNama(e.target.value)} maxLength={48} autoFocus className="w-full px-3 py-1.5 text-xs bg-[#F8FAFC] dark:bg-slate-950 border border-[#E2E8F0] dark:border-slate-800 rounded-md text-[#0F172A] dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-[#0284C7]" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A] dark:text-slate-200 mb-1">
+                    {lang === 'id' ? 'Kota' : 'City'}
+                  </label>
+                  <input type="text" value={kota} onChange={(e) => setKota(e.target.value)} maxLength={48} className="w-full px-3 py-1.5 text-xs bg-[#F8FAFC] dark:bg-slate-950 border border-[#E2E8F0] dark:border-slate-800 rounded-md text-[#0F172A] dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-[#0284C7]" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#0F172A] dark:text-slate-200 mb-1">
+                    {lang === 'id' ? 'Minat' : 'Interests'}
+                  </label>
+                  <input type="text" value={minat} onChange={(e) => setMinat(e.target.value)} maxLength={64} className="w-full px-3 py-1.5 text-xs bg-[#F8FAFC] dark:bg-slate-950 border border-[#E2E8F0] dark:border-slate-800 rounded-md text-[#0F172A] dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-[#0284C7]" />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
           {/* City / Interest Tag Selector */}
           <div>
             <label className="block text-xs font-semibold text-[#0F172A] dark:text-slate-200 mb-1">
@@ -192,6 +250,8 @@ export const EntryScreen: React.FC<EntryScreenProps> = ({
               ))}
             </div>
           </div>
+            </>
+          )}
 
           {/* Initial Status & Custom Message */}
           <div className="grid grid-cols-2 gap-2">

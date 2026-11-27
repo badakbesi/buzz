@@ -67,6 +67,7 @@ import { AuthGateScreen, AuthSuccessPayload, PermintaanMasuk } from './component
 import { Klien, alamatWs, ambilToken, hapusToken, simpanToken, type Jawaban, type Peristiwa } from './server/klien';
 import * as peta from './server/peta';
 import * as perintah from './server/perintah';
+import { jalankanPerintah } from './server/aksi';
 import { IncomingCallModal } from './components/IncomingCallModal';
 import { FloatingPiPCall } from './components/FloatingPiPCall';
 import {
@@ -1671,8 +1672,7 @@ export default function App() {
     password?: string;
   }) => {
     if (!MODE_DEMO) {
-      void buatRuangServer(roomData);
-      return;
+      return buatRuangServer(roomData);
     }
     const formattedName = roomData.name.startsWith('#')
       ? roomData.name.replace(/\s+/g, '-')
@@ -1920,6 +1920,22 @@ export default function App() {
           ];
         });
         if (aktif) void klienRef.current?.minta('baca', { user: lawan });
+        if ((!aktif || document.hidden) && (ps.jenis === 'teks' || ps.jenis === 'aksi')) {
+          tambahNotif({
+            id: `ln:${ps.id}`,
+            type: 'pm',
+            title: id() ? `Pesan pribadi dari @${lawan}` : `Private message from @${lawan}`,
+            body: ps.teks,
+            timestamp: peta.jam(ps.waktu),
+            read: false,
+            targetType: 'private',
+            targetId: target,
+            targetTitle: lawan,
+            senderHandle: lawan,
+            avatarInitials: lawan.slice(0, 2).toUpperCase(),
+            ...peta.pastel(lawan),
+          });
+        }
       }
     } else if (masukDariOrang && !aktif) {
       setTabs((prev) => prev.map((t) => (t.targetId === target ? { ...t, unreadCount: t.unreadCount + 1 } : t)));
@@ -2014,6 +2030,11 @@ export default function App() {
             ? `⛔ Anda ${e.ban ? 'dilarang masuk' : 'dikeluarkan'} dari ${e.nama} oleh @${e.oleh}${alasan}`
             : `⛔ You were ${e.ban ? 'banned' : 'kicked'} from ${e.nama} by @${e.oleh}${alasan}`
         );
+        kabar(
+          id() ? `⛔ Anda ${e.ban ? 'dilarang masuk' : 'dikeluarkan'} dari ${e.nama}` : `⛔ You were ${e.ban ? 'banned' : 'kicked'} from ${e.nama}`,
+          id() ? `oleh @${e.oleh}${alasan}` : `by @${e.oleh}${alasan}`
+        );
+        tutupTab(rid);
         break;
       }
       case 'hadir': {
@@ -2131,9 +2152,9 @@ export default function App() {
     void k.minta('ruang_keluar', { ruang: n });
   };
 
-  const buatRuangServer = async (d: { name: string; category: RoomCategory; topic: string; password?: string }) => {
+  const buatRuangServer = async (d: { name: string; category: RoomCategory; topic: string; password?: string }): Promise<string | null> => {
     const k = klienRef.current;
-    if (!k) return;
+    if (!k) return id() ? 'Tidak tersambung ke server.' : 'Not connected to the server.';
     const j = await k.minta('ruang_buat', {
       nama: d.name.trim().replace(/\s+/g, '-'),
       kategori: d.category,
@@ -2141,14 +2162,11 @@ export default function App() {
       sandi: d.password || '',
       sementara: true,
     });
-    if (!j.ok) {
-      window.alert(j.pesan || j.galat || 'gagal membuat ruang');
-      return;
-    }
+    if (!j.ok) return j.pesan || j.galat || 'gagal membuat ruang';
     const r = peta.keRuang(j.ruang as peta.RuangSrv);
     setRooms((prev) => [...prev.filter((x) => x.id !== r.id), r]);
     const g = await masukRuangServer(r, d.password || '', true);
-    if (g) window.alert(g.pesan || g.galat || 'gagal masuk ruang');
+    return g ? g.pesan || g.galat || 'gagal masuk ruang' : null;
   };
 
   const kirimServer = async (raw: string, replyTo?: MessageReplyRef) => {
@@ -2578,14 +2596,19 @@ export default function App() {
   };
 
   /** Abaikan atau batalkan untuk akun `handle`; tamu hanya di layar ini (server tidak menyimpan). */
-  const abaikanServer = async (handle: string, nyala: boolean, tamu = false) => {
+  const abaikanServer = async (handle: string, nyala: boolean, tamu = false): Promise<boolean> => {
     const k = klienRef.current;
-    if (!k) return;
-    if (!tamu && !tamuRef.current) {
+    if (!k) return false;
+    const lainTamu = tamu || kontakRef.current.find((c) => c.id === peta.idKontak(handle))?.accountType === 'guest';
+    if (!lainTamu && !tamuRef.current) {
       const j = await k.minta(nyala ? 'abaikan' : 'abaikan_batal', { handle });
-      if (!j.ok && j.galat !== 'tidak_ada') return galatServer(j);
+      if (!j.ok && j.galat !== 'tidak_ada') {
+        galatServer(j);
+        return false;
+      }
     }
     ubahKontak(peta.idKontak(handle), (x) => ({ ...x, isIgnored: nyala }));
+    return true;
   };
 
   const tutupTab = (targetId: string) => {
@@ -2596,21 +2619,24 @@ export default function App() {
     });
   };
 
-  const blokirServer = async (handle: string, nyala: boolean) => {
+  const blokirServer = async (handle: string, nyala: boolean): Promise<boolean> => {
     const k = klienRef.current;
-    if (!k) return;
+    if (!k) return false;
     if (tamuRef.current) {
       kabar(id() ? 'Tamu tidak bisa memblokir; pakai abaikan.' : 'Guests cannot block; use ignore.');
-      return;
+      return false;
     }
     const cid = peta.idKontak(handle);
     const c = kontakRef.current.find((x) => x.id === cid);
     if (c?.accountType === 'guest') {
       kabar(id() ? 'Tamu tidak bisa diblokir; pakai abaikan.' : 'Guests cannot be blocked; use ignore.');
-      return;
+      return false;
     }
     const j = await k.minta(nyala ? 'blokir' : 'blokir_batal', { handle });
-    if (!j.ok) return galatServer(j);
+    if (!j.ok) {
+      galatServer(j);
+      return false;
+    }
     const waktu = nyala ? `${new Date().toLocaleDateString(id() ? 'id-ID' : 'en-GB')}, ${formatNowTime()}` : undefined;
     if (c) {
       ubahKontak(cid, (x) => ({ ...x, isBlocked: nyala, blockedAt: waktu }));
@@ -2621,19 +2647,24 @@ export default function App() {
       tutupTab(cid);
       setBuddyRequests((prev) => prev.filter((r) => r.id !== `req:${handle.toLowerCase()}`));
     }
+    return true;
   };
 
-  const gantiStatus = async (st: PresenceStatus, pesanStatus?: string) => {
+  const gantiStatus = async (st: PresenceStatus, pesanStatus?: string): Promise<boolean> => {
     if (MODE_DEMO) {
       setCurrentUser((prev) => ({ ...prev, status: st, ...(pesanStatus !== undefined ? { statusMessage: pesanStatus } : {}) }));
-      return;
+      return true;
     }
     const k = klienRef.current;
-    if (!k) return;
+    if (!k) return false;
     const j = await k.minta('status', { status: st, ...(pesanStatus !== undefined ? { pesan_status: pesanStatus } : {}) });
-    if (!j.ok) return galatServer(j);
+    if (!j.ok) {
+      galatServer(j);
+      return false;
+    }
     setCurrentUser((prev) => ({ ...prev, status: peta.statusDari(j.status), statusMessage: j.pesan_status ?? prev.statusMessage }));
     setMobileDraftStatus(j.pesan_status ?? '');
+    return true;
   };
 
   const gantiPesanStatus = (pesan: string) => void gantiStatus(statusSayaRef.current, pesan);
@@ -2668,164 +2699,72 @@ export default function App() {
   };
 
   /** Jalankan perintah slash. Hasil: pesan yang tetap dikirim (`/me`, `/slap`), atau null bila sudah ditangani. */
+  /** Perintah slash lewat aksi.ts (diuji terhadap server di aksi.uji.ts). */
   const perintahServer = async (p: perintah.Perintah, tab: ChatTab): Promise<{ jenis: string; teks: string } | null> => {
     const k = klienRef.current;
     if (!k) return null;
-    const catat = (isi: string) => catatanLokal(tab.targetId, isi);
-    const gagal = (j: Jawaban) => {
-      if (j.ok) return false;
-      catat(`⚠ ${j.pesan || j.galat}`);
-      return true;
-    };
-    const user = perintah.handleArg(p.args[0]);
-    const pakai = (isi: string) => catat((id() ? 'Pemakaian: ' : 'Usage: ') + isi);
-    const ruangAktif = (): number | null => {
-      const n = tab.type === 'room' ? peta.angkaDari(tab.targetId, 'r') : null;
-      if (n === null) catat(id() ? 'Perintah ini hanya untuk ruang.' : 'This command only works in a room.');
-      return n;
-    };
-    switch (p.nama) {
-      case 'me':
-        if (!p.sisa) {
-          pakai('/me <aksi>');
-          return null;
-        }
-        return { jenis: 'aksi', teks: p.sisa };
-      case 'slap': {
-        const siapa = p.sisa || (id() ? 'seseorang' : 'someone');
-        return {
-          jenis: 'aksi',
-          teks: id() ? `menepuk bahu ${siapa} dengan ikan trout besar khas mIRC! 🐟` : `slaps ${siapa} around a bit with a large mIRC trout! 🐟`,
-        };
-      }
-      case 'colek':
-        void colekServer();
-        return null;
-      case 'clear':
-        setMessagesByTarget((prev) => ({ ...prev, [tab.targetId]: [] }));
-        return null;
-      case 'help':
-      case 'bantuan':
-        catat(perintah.bantuan(langRef.current));
-        return null;
-      case 'msg': {
-        const isi = perintah.sesudahArgPertama(p);
-        if (!user || !isi) {
-          pakai('/msg @user <teks>');
-          return null;
-        }
-        const j = await k.minta('kirim', { tujuan: { ke: 'pribadi', user }, teks: isi });
-        if (gagal(j)) return null;
-        terimaPesan(j.pesan as peta.PesanSrv, true);
-        openOrFocusTab('private', peta.idKontak(user), (j.pesan as peta.PesanSrv).ke || user);
-        return null;
-      }
-      case 'whois': {
-        const h = user || (tab.type === 'private' ? handleLawan(tab.targetId) : '');
-        if (!h) pakai('/whois @user');
-        else await whoisServer(h, tab.targetId);
-        return null;
-      }
-      case 'join': {
-        const nama = perintah.ruangArg(p.args[0]);
-        if (!nama) {
-          pakai('/join #ruang [sandi]');
-          return null;
-        }
+    return jalankanPerintah(p, {
+      minta: (op, data) => k.minta(op, data),
+      lang: langRef.current,
+      tab: { type: tab.type, targetId: tab.targetId },
+      ruang: tab.type === 'room' ? peta.angkaDari(tab.targetId, 'r') : null,
+      lawan: tab.type === 'private' ? handleLawan(tab.targetId) : '',
+      catat: (isi) => catatanLokal(tab.targetId, isi),
+      colek: () => void colekServer(),
+      bersihkan: () => setMessagesByTarget((prev) => ({ ...prev, [tab.targetId]: [] })),
+      pesanTerkirim: (ps) => {
+        terimaPesan(ps, true);
+        openOrFocusTab('private', peta.idKontak(ps.ke || ''), ps.ke || '');
+      },
+      bukaRuang: async (nama, sandi) => {
         let r = roomsRef.current.find((x) => x.name.toLowerCase() === nama.toLowerCase());
         if (!r) {
-          const d = await k.minta('ruang_daftar');
-          if (gagal(d)) return null;
-          const semua = (d.ruang as peta.RuangSrv[]).map((x) => peta.keRuang(x));
-          setRooms((prev) => semua.map((x) => ({ ...x, memberIds: prev.find((y) => y.id === x.id)?.memberIds || [] })));
-          r = semua.find((x) => x.name.toLowerCase() === nama.toLowerCase());
+          await segarkanRuang();
+          r = roomsRef.current.find((x) => x.name.toLowerCase() === nama.toLowerCase());
         }
-        if (!r) {
-          catat(id() ? `Ruang ${nama} tidak ada.` : `Room ${nama} does not exist.`);
-          return null;
-        }
-        const g = await masukRuangServer(r, p.args[1] || '', true);
-        if (g) catat(`⚠ ${g.pesan || g.galat}`);
-        return null;
-      }
-      case 'part':
-        if (ruangAktif() !== null) {
-          keluarRuangServer(tab.targetId);
-          tutupTab(tab.targetId);
-        }
-        return null;
-      case 'away':
-        await gantiStatus('away', p.sisa || undefined);
-        return null;
-      case 'back':
-        await gantiStatus('online');
-        return null;
-      case 'ignore':
-      case 'unignore':
-      case 'block':
-      case 'unblock': {
-        if (!user) {
-          pakai(`/${p.nama} @user`);
-          return null;
-        }
-        const tamu = kontakRef.current.find((c) => c.id === peta.idKontak(user))?.accountType === 'guest';
-        if (p.nama === 'ignore' || p.nama === 'unignore') await abaikanServer(user, p.nama === 'ignore', tamu);
-        else await blokirServer(user, p.nama === 'block');
-        return null;
-      }
-      case 'topic':
-      case 'motd': {
-        const n = ruangAktif();
-        if (n === null) return null;
-        if (!p.sisa) {
-          pakai(`/${p.nama} <teks>`);
-          return null;
-        }
-        const j = await k.minta('ruang_ubah', { ruang: n, [p.nama === 'topic' ? 'topik' : 'motd']: p.sisa });
-        if (gagal(j)) return null;
-        const baru = peta.keRuang(j.ruang as peta.RuangSrv);
+        if (!r) return id() ? `Ruang ${nama} tidak ada.` : `Room ${nama} does not exist.`;
+        const gg = await masukRuangServer(r, sandi, true);
+        return gg ? gg.pesan || gg.galat || 'gagal' : null;
+      },
+      keluarRuang: () => {
+        keluarRuangServer(tab.targetId);
+        tutupTab(tab.targetId);
+      },
+      gantiStatus: (st, ps) => gantiStatus(st, ps),
+      abaikan: (h, n) => abaikanServer(h, n),
+      blokir: (h, n) => blokirServer(h, n),
+      whois: (h) => whoisServer(h, tab.targetId),
+      ruangBerubah: (rs) => {
+        const baru = peta.keRuang(rs);
         setRooms((prev) => prev.map((x) => (x.id === baru.id ? { ...baru, memberIds: x.memberIds } : x)));
-        if (p.nama === 'motd') catat(id() ? `MOTD diganti: ${baru.motd}` : `MOTD changed: ${baru.motd}`);
-        return null;
-      }
-      case 'kick':
-      case 'mute':
-      case 'unmute':
-      case 'ban':
-      case 'unban':
-      case 'op':
-      case 'deop': {
-        const n = ruangAktif();
-        if (n === null) return null;
-        if (!user) {
-          pakai(`/${p.nama} @user${p.nama === 'kick' ? ' [alasan]' : p.nama === 'mute' || p.nama === 'ban' ? ' [menit]' : ''}`);
-          return null;
-        }
-        let j: Jawaban;
-        if (p.nama === 'kick') {
-          j = await k.minta('ruang_kick', { ruang: n, user, alasan: perintah.sesudahArgPertama(p) });
-        } else if (p.nama === 'mute' || p.nama === 'unmute' || p.nama === 'ban') {
-          const menit = p.nama === 'unmute' ? 0 : perintah.menitArg(p.args[1], p.nama === 'mute' ? 10 : 0);
-          if (menit === null) {
-            pakai(`/${p.nama} @user [menit]`);
-            return null;
-          }
-          j = await k.minta(p.nama === 'ban' ? 'ruang_ban' : 'ruang_mute', { ruang: n, user, menit });
-        } else if (p.nama === 'unban') {
-          j = await k.minta('ruang_ban_batal', { ruang: n, user });
-          if (!gagal(j)) catat(j.ubah ? (id() ? `Larangan @${user} dicabut.` : `@${user} unbanned.`) : id() ? `@${user} tidak sedang dilarang.` : `@${user} was not banned.`);
-          return null;
-        } else {
-          j = await k.minta('ruang_mod', { ruang: n, user, nyala: p.nama === 'op' });
-        }
-        gagal(j);
-        return null;
-      }
-      default:
-        catat(id() ? `Perintah /${p.nama} tidak dikenal. Ketik /help.` : `Unknown command /${p.nama}. Type /help.`);
-        return null;
-    }
+      },
+    });
   };
+
+  /** Muat ulang daftar ruang (ruang baru dari orang lain, jumlah penghuni); penghuni yang sudah diketahui tetap. */
+  const segarkanRuang = async () => {
+    const k = klienRef.current;
+    if (!k || !masukRef.current) return;
+    const j = await k.minta('ruang_daftar');
+    if (!j.ok) return;
+    const semua = (j.ruang as peta.RuangSrv[]).map((x) => peta.keRuang(x));
+    const lama = new Map(roomsRef.current.map((x) => [x.id, x] as const));
+    const hasil = semua.map((x) => ({ ...x, memberIds: lama.get(x.id)?.memberIds || [] }));
+    roomsRef.current = hasil;
+    setRooms(hasil);
+  };
+  const segarkanRef = useRef(segarkanRuang);
+  segarkanRef.current = segarkanRuang;
+
+  // Daftar ruang disegarkan tiap 30 detik selama masuk, dan saat katalog ruang dibuka.
+  useEffect(() => {
+    if (MODE_DEMO || !isAuthenticated) return;
+    const t0 = setInterval(() => void segarkanRef.current(), 30000);
+    return () => clearInterval(t0);
+  }, [isAuthenticated]);
+  useEffect(() => {
+    if (!MODE_DEMO && isCenterCatalogOpen) void segarkanRef.current();
+  }, [isCenterCatalogOpen]);
 
   if (!isAuthenticated) {
     if (!MODE_DEMO && !sesiSiap) {
@@ -3772,6 +3711,7 @@ export default function App() {
         lang={lang}
         onClose={() => setIsEntryModalOpen(false)}
         onConfirmEntry={handleConfirmEntry}
+        modeServer={!MODE_DEMO}
       />
 
       {/* Blocklist Manager Modal ("Panel Manajemen Daftar Blokir") */}

@@ -21,10 +21,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use axum::extract::State;
+use axum::http::{HeaderValue, header};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeaderLayer;
 
 const USAGE: &str = "pemakaian: buzz-server [--bind 127.0.0.1] [--port 28900] [--data data] [--web frontend/dist] \
                      [--tenggang 30] [--sementara 600]\n  --tenggang <detik>  jeda sebelum orang yang terputus dianggap offline (0-3600)\n  --sementara <detik> ruang sementara dihapus sesudah kosong selama ini (1-86400)";
@@ -203,6 +205,11 @@ async fn jalan(opsi: Opsi) -> Result<(), String> {
         .route("/ws", get(ws::sambung))
         .route("/api/status", get(status))
         .fallback_service(statis)
+        // Q202c3c: peramban selalu memeriksa ulang halaman, agar build antarmuka baru langsung dipakai (304 bila tidak berubah).
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-cache"),
+        ))
         .with_state(app);
     let alamat: SocketAddr = format!("{}:{}", opsi.bind, opsi.port)
         .parse()

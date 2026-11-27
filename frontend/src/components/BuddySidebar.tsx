@@ -89,7 +89,7 @@ interface BuddySidebarProps {
     topic: string;
     motd: string;
     password?: string;
-  }) => void;
+  }) => void | Promise<string | null>;
   onOpenFullRoomCatalog: () => void;
   onApproveBuddyRequest: (requestId: string) => void;
   onRejectBuddyRequest: (requestId: string) => void;

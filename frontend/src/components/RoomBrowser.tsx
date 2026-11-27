@@ -25,7 +25,7 @@ interface RoomBrowserProps {
     topic: string;
     motd: string;
     password?: string;
-  }) => void;
+  }) => void | Promise<string | null>;
   onOpenFullCatalog?: () => void;
   onCloseFullCatalog?: () => void;
 }
@@ -65,6 +65,8 @@ export const RoomBrowser: React.FC<RoomBrowserProps> = ({
   const [newRoomCategory, setNewRoomCategory] = useState<RoomCategory>('Ngobrol Santai');
   const [newRoomTopic, setNewRoomTopic] = useState('');
   const [newRoomPassword, setNewRoomPassword] = useState('');
+  const [createError, setCreateError] = useState('');
+  const [createBusy, setCreateBusy] = useState(false);
 
   // Locked room password prompt state
   const [lockedRoomTarget, setLockedRoomTarget] = useState<PublicRoom | null>(null);
@@ -118,19 +120,41 @@ export const RoomBrowser: React.FC<RoomBrowserProps> = ({
     }
   };
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newRoomName.trim()) return;
+    if (createBusy) return;
+    setCreateError('');
+    // Aturan nama ruang buzz-server: 2-32 karakter, huruf, angka, _ atau - (spasi menjadi -). Sandi kosong atau minimal 4.
+    const cleanName = newRoomName.trim().replace(/^#+/, '').replace(/\s+/g, '-');
+    if (!/^[A-Za-z0-9_-]{2,32}$/.test(cleanName)) {
+      setCreateError(
+        lang === 'id'
+          ? 'Nama ruang 2-32 karakter: huruf, angka, _ atau - (spasi otomatis menjadi -).'
+          : 'Room name must be 2-32 characters: letters, digits, _ or - (spaces become -).'
+      );
+      return;
+    }
+    const pw = newRoomPassword.trim();
+    if (pw && pw.length < 4) {
+      setCreateError(lang === 'id' ? 'Sandi ruang minimal 4 karakter, atau kosongkan.' : 'Room password needs at least 4 characters, or leave it empty.');
+      return;
+    }
     const topicText =
       newRoomTopic.trim() ||
       'Ruang obrolan sementara komunitas. Jaga kesopanan bersama.';
-    onCreateEphemeralRoom({
-      name: newRoomName.trim(),
+    setCreateBusy(true);
+    const galat = (await onCreateEphemeralRoom({
+      name: cleanName,
       category: newRoomCategory,
       topic: topicText,
       motd: `MOTD: ${topicText} (${t.ephemeralNotice})`,
-      password: newRoomPassword.trim() || undefined,
-    });
+      password: pw || undefined,
+    })) as string | null | undefined;
+    setCreateBusy(false);
+    if (galat) {
+      setCreateError(galat);
+      return;
+    }
     setNewRoomName('');
     setNewRoomTopic('');
     setNewRoomPassword('');
@@ -406,6 +430,7 @@ export const RoomBrowser: React.FC<RoomBrowserProps> = ({
                   placeholder="#Kopi-Sore-Bandung"
                   required
                   autoFocus
+                  maxLength={33}
                   className="w-full px-3 py-1.5 text-xs font-mono bg-[#F8FAFC] dark:bg-slate-950 border border-[#E2E8F0] dark:border-slate-800 rounded-md text-[#0F172A] dark:text-slate-100 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:border-[#0284C7]"
                 />
               </div>
@@ -456,6 +481,17 @@ export const RoomBrowser: React.FC<RoomBrowserProps> = ({
                 </div>
               </div>
 
+              <p className="text-[11px] text-[#64748B] dark:text-slate-400 leading-snug">
+                {lang === 'id'
+                  ? 'Nama: 2-32 karakter (huruf, angka, _ atau -). Sandi: kosong atau minimal 4 karakter. Ruang dihapus otomatis 10 menit sesudah kosong.'
+                  : 'Name: 2-32 characters (letters, digits, _ or -). Password: empty or at least 4 characters. The room is removed 10 minutes after it empties.'}
+              </p>
+              {createError && (
+                <div role="alert" className="px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-md">
+                  {createError}
+                </div>
+              )}
+
               <div className="pt-2 flex items-center justify-end gap-2 border-t border-[#E2E8F0] dark:border-slate-800">
                 <button
                   type="button"
@@ -466,7 +502,8 @@ export const RoomBrowser: React.FC<RoomBrowserProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-[#0284C7] hover:bg-[#0369A1] rounded-md cursor-pointer"
+                  disabled={createBusy}
+                  className="px-4 py-1.5 text-xs font-semibold text-white bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 disabled:cursor-wait rounded-md cursor-pointer"
                 >
                   {t.createAndJoinBtn}
                 </button>
